@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "MyIDM Integration",
+  "version": "1.0.0",
+  "description": "Take over browser downloads with MyIDM and grab videos from YouTube, Facebook, Instagram, TikTok and more.",
+  "minimum_chrome_version": "102",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "MyIDM",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": ["downloads", "storage", "contextMenus", "notifications", "webRequest", "tabs"],
+  "host_permissions": ["<all_urls>"]
+}

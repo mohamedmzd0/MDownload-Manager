@@ -1,0 +1,86 @@
+{
+  "name": "myidm",
+  "productName": "MyIDM",
+  "version": "1.0.0",
+  "description": "MyIDM - a fast Internet Download Manager with browser integration and media downloads",
+  "main": "main.js",
+  "author": "MyIDM",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test:engine": "node scripts/test-engine.js",
+    "test:media": "node scripts/test-media.js",
+    "test:e2e": "node scripts/e2e-api.js",
+    "smoke:ui": "node scripts/smoke-ui.js",
+    "icon": "node scripts/make-icon.js",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder --win portable nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.myidm.app",
+    "productName": "MyIDM",
+    "copyright": "Copyright © 2026 MyIDM",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "renderer/**/*",
+      "extension/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bin",
+        "to": "bin",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "extension",
+        "to": "extension",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "artifactName": "MyIDM-${version}-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "MyIDM-${version}-portable.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "MyIDM",
+      "artifactName": "MyIDM-Setup-${version}.exe"
+    }
+  }
+}
