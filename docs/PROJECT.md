@@ -59,9 +59,15 @@ The engine and API server are plain Node modules with no Electron imports, so th
 
 ### 4.1 Main process — `main.js`
 
+- **Data folder resolution (before the single-instance lock, which lives under userData):**
+  - Portable build (`PORTABLE_EXECUTABLE_DIR` set by the electron-builder portable stub): userData becomes `<exe folder>\MyIDM-Data` (created if needed) → truly portable settings, task list, extension copy and cache. If the folder cannot be created (read-only location, e.g. `C:\Program Files`), it falls back to `%APPDATA%\MyIDM`.
+  - Test runs (`MYIDM_STATE_DIR` set, non-portable): userData becomes that folder, so the Electron lock/cache never collides with an installed, running MyIDM. `MYIDM_STATE_DIR` also overrides the engine state folder.
+  - Otherwise: `%APPDATA%\MyIDM`.
 - Single-instance lock; a second launch focuses the existing window.
 - Frameless window (`titleBarStyle: 'hidden'` + `titleBarOverlay`) 1260×820, min 980×640, dark background.
-- Resolves bundled resources in dev (`__dirname/bin`, `__dirname/extension`) and packaged modes (`process.resourcesPath/bin` for yt-dlp). In packaged builds `syncBundledExtension()` copies `resources/extension` to the persistent `%APPDATA%\MyIDM\extension` (comparing file contents, so app updates refresh it), because the portable exe unpacks resources into a temp folder that is deleted on exit. The Settings page's "Open folder" / "Copy path" buttons point to that stable folder.
+- **`--hidden` start:** when launched with `--hidden` (the Windows startup entry does this), the window is created but not shown; the app lives in the tray and the API server still starts. The portable stub forwards arguments (`StdUtils.GetAllParameters` → `ExecWait … $R0`), so `MyIDM-1.0.0-portable.exe --hidden` works too.
+- **Start with Windows:** `applyLaunchAtLogin(enabled)` calls `app.setLoginItemSettings({openAtLogin, path, args: ['--hidden']})` with `path = PORTABLE_EXECUTABLE_FILE || process.execPath` (packaged builds only; no-op in dev). The registry entry is `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\com.myidm.app = "<exe>" --hidden`. It is applied when the `launchAtLogin` setting changes and re-applied at startup when enabled (keeps the path correct if the portable exe moved; skipped with `MYIDM_STATE_DIR`).
+- Resolves bundled resources in dev (`__dirname/bin`, `__dirname/extension`) and packaged modes (`process.resourcesPath/bin` for yt-dlp). In packaged builds `syncBundledExtension()` copies `resources/extension` to `<userData>\extension` (comparing file contents, so app updates refresh it), because the portable exe unpacks resources into a temp folder that is deleted on exit — installed: `%APPDATA%\MyIDM\extension`; portable: `<exe folder>\MyIDM-Data\extension`. The Settings page's "Open folder" / "Copy path" buttons point to that stable folder.
 - **IPC handlers**:
 
 | Channel | Purpose |
@@ -80,7 +86,7 @@ The engine and API server are plain Node modules with no Electron imports, so th
 | `app:openExtensionFolder`, `app:copyText`, `app:openExternal`, `app:notify` | Misc helpers |
 
 - **Push updates**: every 400 ms a snapshot is sent to the renderer; completion notifications are triggered when a task transitions to `completed`.
-- **Tray**: Open, Add new download, Pause all, Resume all, Exit. Optional "minimize to tray on close".
+- **Tray**: Open, Add new download, Pause all, Resume all, Exit. **"Minimize to tray on close" is on by default** (also for users upgrading from v1: state format v2 migrates the old default `false` to `true` once). Clicking the window's X hides it to the tray and the first time shows a "MyIDM is still running" notification explaining that downloads continue and how to exit (suppressed in smoke mode). Turning the setting off makes X quit the app (via `window-all-closed` → `before-quit` shutdown).
 - **Clipboard monitor**: every 900 ms checks for a new single-token `http(s)` URL and offers "Link copied → Download" in the UI.
 - **Shutdown**: `before-quit` intercepts once, calls `engine.shutdown()` (pauses active tasks and saves them as `queued` so they auto-resume on the next launch), closes the API server, destroys the tray, then quits (with a 2.5 s safety exit).
 - **Smoke-test hooks** (env vars): `MYIDM_SMOKE=1`, `MYIDM_SMOKE_OUT`, `MYIDM_SMOKE_DELAY`, `MYIDM_STATE_DIR`, `MYIDM_SMOKE_JS` (path to a script executed in the renderer via `executeJavaScript` before capture — used to open modals/settings and return diagnostics), `MYIDM_SMOKE_SETTLE` (extra ms to wait before capture). The app captures a PNG via `capturePage()`, then quits.
@@ -95,10 +101,12 @@ Exposes `window.myidm` through `contextBridge` (context isolation on, node integ
 
 - Owns the task map (`Map<id, HttpDownload|MediaTask>`), settings, `SpeedLimiter`, and the total speed.
 - **Settings** (see README table). Saved settings win over constructor defaults on later runs; `defaultSettings()` lists all keys and `_normalizeSettings()` clamps ranges.
-- **`addUrl(url, opts)`**: validates the URL, picks `media` vs `http`, dedupes against active/paused tasks with the same URL (returns `{task, existing:true}`), creates the task, and schedules `pump()`.
+- **`addUrl(url, opts)`**: validates the URL, picks `media` vs `http`, resolves the save folder via `_resolveDir(opts.dir || settings.downloadDir)` — creates it with `mkdir` when missing and throws `Cannot save to "<dir>": …` if it cannot be created or is an existing file (no silent fallback to the default folder) — dedupes against active/paused tasks with the same URL (returns `{task, existing:true}`), creates the task, and schedules `pump()`.
+- **File-name reservations**: `ctx.isReserved / reservePath / releasePath` manage a `Set` of resolved (case-folded on Windows/macOS) paths claimed by HTTP tasks whose name is fixed but whose `.part` file does not exist yet. Restored unfinished HTTP tasks are reserved on load, a new name is reserved when probing finishes, and it is released on completion (`_finalize`) or removal. This prevents two concurrent downloads with the same file name from picking the same target.
+- **Defaults** (`defaultSettings()`): `maxConcurrent 3`, `connections 8`, `speedLimitKB 0`, `autoStart true`, `clipboardWatch true`, `notifyOnComplete true`, `minimizeToTray true`, `launchAtLogin false`, `port 51234`.
 - **Queue / `pump()`**: active = `probing` + `downloading`; fills free slots (`maxConcurrent`) with the oldest `queued` tasks by `addedAt`. Called on every task change and settings update.
 - **`_tick()` (every 500 ms)**: computes per-task speed with an EMA (`prev*0.55 + inst*0.45`) and ETA from remaining bytes, sums `totalSpeed`, schedules a periodic save while active.
-- **Persistence**: `state.json` (`{version, savedAt, settings, tasks}`), written via temp file + rename (fallback direct write), debounced (250 ms on task changes, 2 s while active) with rescheduling so an earlier save is never pushed back. On load, interrupted `downloading`/`probing` tasks become `queued` (if `autoStart`) or `paused`.
+- **Persistence**: `state.json` (`{version: 2, savedAt, settings, tasks}`), written via temp file + rename (fallback direct write), debounced (250 ms on task changes, 2 s while active) with rescheduling so an earlier save is never pushed back. On load, v1 states are migrated once (`minimizeToTray: false` was the old default and becomes `true`; later explicit `false` is kept), and interrupted `downloading`/`probing` tasks become `queued` (if `autoStart`) or `paused`.
 - **Statuses**: `probing`, `downloading`, `queued`, `paused`, `completed`, `error`.
 - **`getSnapshot()`**: items sorted newest-first with `queuePos` for queued tasks, plus `totalSpeed`, `activeCount`, `queueCount`, `settings`.
 
@@ -106,18 +114,18 @@ Exposes `window.myidm` through `contextBridge` (context isolation on, node integ
 
 - **Probe** (once per task): `probe()` sends `Range: bytes=0-0`, follows redirects, retries without Range on 400/416/501, and extracts final URL, size, MIME, Range support, and filename (`Content-Disposition` preferred, then URL path).
 - **Segmentation**: splits files ≥ 512 KB into up to `connections` contiguous segments (each ≥ 256 KB; smaller files use one stream). Segments are `{start, end, done}` and written in place into `<file>.part` with positional `fd.write` calls, so parallel writes never collide.
-- **Resume**: `.part` + segment progress are persisted; on resume the file descriptor and segment list are reused and only missing byte ranges are requested (`Range: bytes=from-end`, `accept-encoding: identity`). A `206` with a mismatched start offset or total size is treated as a fatal "file changed" error.
+- **Resume**: `.part` + segment progress are persisted; on resume the file descriptor and segment list are reused and only missing byte ranges are requested (`Range: bytes=from-end`, `accept-encoding: identity`). A `206` with a mismatched start offset or total size is treated as a fatal "file changed" error. **Integrity check:** before resuming, the actual `.part` size is compared with `_maxWritten()` (the highest offset any segment claims to have written). If the `.part` file is missing or shorter than that (deleted by a cleanup tool, manual truncation, …), the segment list is discarded, the file is truncated to 0 and the download restarts cleanly instead of leaving zero-filled holes in the finished file.
 - **Dynamic splitting**: when one segment finishes, it asks the largest remaining segment to split cooperatively (`splitRequested`); the owning loop cuts its remaining range in half and launches a new loop, keeping the connection count near the configured maximum until the tail.
 - **Servers without Range support**: detected at probe (`resumable=false`) and downloaded as a single clean stream from byte 0; resuming restarts from the beginning (shown in the UI as "will restart on resume"). If a server unexpectedly answers `200` to a ranged request, the task fails with a clear restart message and marks itself non-resumable.
 - **Retries**: up to 8 per segment with linear backoff (1 s × attempt, capped at 4 s); 4xx (except 408/429) are treated as fatal. `416` and size mismatches produce specific errors.
-- **Finalize**: renames `.part` to the final name (adding ` (1)`, ` (2)`… if the target appeared meanwhile), falling back to copy + delete.
+- **Name selection**: after probing, `uniquePath(dir, name, isTaken)` picks the first name that neither exists on disk (file or `.part`) nor is reserved by another task, then reserves it. **Finalize**: renames `.part` to the final name (adding ` (1)`, ` (2)`… if the target appeared meanwhile, also skipping names reserved by other tasks or their `.part` files), falling back to copy + delete; releases the reservation.
 - **Headers**: default Chrome-like User-Agent, optional `referer` (page URL), custom `cookie`/headers from the API/advanced dialog.
 - **Pause/remove**: aborts all controllers and destroys responses, awaits loop termination, closes the descriptor; `remove(deleteFile)` deletes `.part` and the final file when asked.
 - **`toPublic()`** adds `connections`, `activeConnections`, `resumable`, `mime`, `queuePos`. Before a file name is known (or if probing failed) the row name falls back to the URL's file name for `error` tasks and to "Analyzing…" otherwise.
 
 #### `http.js`
 
-`DEFAULT_UA`, `sleep`, `sanitizeFilename` (strips control/invalid chars, reserved device names, length ≤ 160), `parseContentDisposition` (RFC 5987 `filename*` + latin1→utf8 fix), `filenameFromUrl`, `uniquePath`, `rawRequest`, `requestFollowing` (up to 10 redirects), `parseContentRange`, `probe`, `normalizeHeaders`.
+`DEFAULT_UA`, `sleep`, `sanitizeFilename` (strips control/invalid chars, reserved device names, length ≤ 160), `parseContentDisposition` (RFC 5987 `filename*` + latin1→utf8 fix), `filenameFromUrl`, `uniquePath(dir, fileName, isTaken?)` (skips existing files/`.part` files and optional predicate matches), `rawRequest`, `requestFollowing` (up to 10 redirects), `parseContentRange`, `probe`, `normalizeHeaders`.
 
 #### `SpeedLimiter.js`
 
@@ -163,7 +171,7 @@ Shared leaky-bucket limiter used by each `HttpDownload` chunk before writing: `a
 
 ### 4.5 Renderer — `renderer/`
 
-- **`index.html`**: inline SVG symbol sprite, titlebar (logo, total speed pill), sidebar (New Download, 7 nav views with counts, total speed card, API hint), topbar (title, search, Resume all / Pause all / Clear completed), downloads list header + rows container + empty state, settings grid (4 cards: Downloads, Browser Integration, Media, About), three modals (Add URL, Media quality picker, Confirm), toast container. CSP allows only self scripts, https/http/data images, and localhost `connect-src` (for the "Test connection" button).
+- **`index.html`**: inline SVG symbol sprite, titlebar (logo, total speed pill), sidebar (New Download, 7 nav views with counts, total speed card, API hint, **"Created by Mohamed Abdelaziz"** credit), topbar (title, search, Resume all / Pause all / Clear completed), downloads list header + rows container + empty state (also shows the credit), settings grid (4 cards: Downloads, Browser Integration, Media, About with a "Created by" line), three modals (Add URL, Media quality picker, Confirm), toast container. The Downloads card has toggles for auto-start, clipboard monitoring, completion notifications, minimize to tray and **Start MyIDM with Windows** (`data-setting="launchAtLogin"`). CSP allows only self scripts, https/http/data images, and localhost `connect-src` (for the "Test connection" button).
 - **`style.css`**: dark theme via CSS variables, custom scrollbars, rows with status-based colors (blue downloading, green completed, red error, gray paused), indeterminate animated bar for unknown sizes, file-type icon gradient badges, toggle switches, modals with backdrop blur, toasts, responsive breakpoints at 1180/1120/1020 px.
 - **`app.js`**:
   - **State & patching**: `applySnapshot()` updates counts, header stats, and patches rows in place keyed by task id (rows are created once and updated, order synced via `insertBefore`), so live progress doesn't flicker.
@@ -194,11 +202,12 @@ Shared leaky-bucket limiter used by each `HttpDownload` chunk before writing: `a
 
 | Script | What it does |
 |---|---|
-| `scripts/test-engine.js` | Headless HTTP engine suite against local test servers: (1) multi-connection download, filename, completion, byte-for-byte integrity; (2) pause mid-download then resume; (3) state persists across simulator restart; (4) redirect + server without Range support; (5) 404 error, queue concurrency, retry; (6) speed limiter. Uses `MYIDM_STATE_DIR`-style temp dirs. |
+| `scripts/test-engine.js` | Headless HTTP engine suite against local test servers: (1) multi-connection download, filename, completion, byte-for-byte integrity; (2) pause mid-download then resume; (3) state persists across simulator restart; (4) redirect + server without Range support; (5) 404 error, queue concurrency, retry; (6) speed limiter; (7) resume after the `.part` file was deleted or truncated → content hash still matches; (8) non-existent save folder is created, a file used as a folder throws `Cannot save to …`; (9) two concurrent downloads that both advertise `duplicate.bin` are saved as `duplicate.bin` and `duplicate (1).bin` with intact, distinct content. **9 tests passing.** Uses `MYIDM_STATE_DIR`-style temp dirs. |
 | `scripts/test-media.js` | (1) media info + format options on `download.samplelib.com/mp4/sample-5s.mp4`; (2) yt-dlp download with progress (2.85 MB MP4); (3) persisted media task restores. Needs internet. |
 | `scripts/e2e-api.js` | Launches Electron against a temp state on API port 51334 and checks the real API end-to-end: CORS (extension origin allowed, web origin 403, 400 on bad input), direct download of `samplelib` MP4 via `/download`, completed-URL re-download vs. active-URL dedupe, `/media/info` for YouTube, 144p media task through `/download {forceMedia}`, file exists as MP4, FFprobe confirms video+audio streams and duration, `/pause` + `/resume` round-trip. **19 checks passing.** |
 | `scripts/smoke-ui.js` | Starts a local download server on :8123, seeds a temp state on API port 51333, launches Electron with smoke hooks, adds a 404 link, a long download (paused), a fast one, and another long one, then saves a screenshot. Optional 2nd arg = smoke JS file, 3rd arg = output PNG. |
-| `scripts/smoke-js/*.js` | Renderer scripts run before the smoke screenshot: `add-modal.js` (open Add dialog + advanced options), `settings.js` (Settings page), `media-modal.js` (submit a YouTube URL, wait for info + thumbnail, report options), `tools.js` (Settings scrolled to tool status), `probe-add.js` (debug modal visibility). |
+| `scripts/smoke-js/*.js` | Renderer scripts run before the smoke screenshot: `add-modal.js` (open Add dialog + advanced options), `settings.js` (Settings page), `settings-toggles.js` (scroll to the toggles and report their state), `media-modal.js` (submit a YouTube URL, wait for info + thumbnail, report options), `tools.js` (Settings scrolled to tool status), `launch-toggle.js` (flip "Start MyIDM with Windows" and wait for the save; used to verify the HKCU Run entry), `visibility.js` (report window focus state), `probe-add.js` (debug modal visibility). |
+| `scripts/after-pack.js` | electron-builder `afterPack` hook for win32: deletes unused GPU components from the packaged app folder (`dxcompiler.dll`, `vk_swiftshader.dll`, `vk_swiftshader_icd.json`, `vulkan-1.dll`). The UI is plain DOM/CSS (no WebGPU/WebGL), and ANGLE's D3D11 files (`libEGL.dll`, `libGLESv2.dll`, `d3dcompiler_47.dll`) are kept. |
 | `scripts/make-icon.js` | Dependency-free PNG/ICO generator: rounded blue→cyan gradient square with white arrow and tray, SDF-rendered → `assets/icon.png` (512), `assets/icon.ico` (16–256), `extension/icons/icon{16,32,48,128}.png`. |
 
 ### 4.8 Icons & branding
@@ -227,17 +236,18 @@ If the URL came from the extension's popup / `/download` with `forceMedia`, the 
 
 `package.json` → `build`:
 - `appId com.myidm.app`, product name `MyIDM`, output `dist/`, build resources `assets/`.
-- `files`: `main.js`, `preload.js`, `src/**/*`, `renderer/**/*`, `extension/**/*`, `assets/**/*`, `package.json` (packed into `app.asar`).
-- `extraResources`: `bin/**/*` → `resources/bin` (so packaged `main.js` finds `process.resourcesPath/bin/yt-dlp.exe`) and `extension/**/*` → `resources/extension` (copied by the app into `%APPDATA%\MyIDM\extension` at startup, see §4.1).
+- `files`: `main.js`, `preload.js`, `src/**/*`, `renderer/**/*`, `assets/**/*`, `package.json` (packed into `app.asar`, ~0.27 MB). The extension is **not** in `app.asar` — it ships once via `extraResources`.
+- `extraResources`: `bin/**/*` → `resources/bin` (so packaged `main.js` finds `process.resourcesPath/bin/yt-dlp.exe`) and `extension/**/*` → `resources/extension` (copied by the app into `<userData>\extension` at startup, see §4.1).
+- **Size options:** `compression: "maximum"`; `electronLanguages: ["en-US"]` (only `locales/en-US.pak` ships instead of 55 locale files, 48.8 MB unpacked); `afterPack: "scripts/after-pack.js"` removes `dxcompiler.dll` (24.6 MB), `vk_swiftshader.dll` (5.2 MB), `vulkan-1.dll` (0.9 MB) and `vk_swiftshader_icd.json` from the unpacked app folder. `LICENSES.chromium.html`, `d3dcompiler_47.dll`, `libEGL.dll`, `libGLESv2.dll` and all core Electron files are kept.
 - Targets (x64): `portable` → `dist/MyIDM-1.0.0-portable.exe`; `nsis` (non-one-click, choosable dir, desktop + start-menu shortcuts, artifact `MyIDM-Setup-1.0.0.exe`).
 
 Build results (electron-builder 26.18.0, Electron 45.8.2):
 
-| Artifact | Size | Status |
-|---|---|---|
-| `dist/MyIDM-1.0.0-portable.exe` | 127.7 MB | Built and smoke-tested: launches, API on 51234, Settings shows yt-dlp bundled 2026.12.12, FFmpeg found, Node.js runtime, extension synced to `%APPDATA%\MyIDM\extension`. |
-| `dist/MyIDM-Setup-1.0.0.exe` (+ `.blockmap`) | 138.4 MB | Built; installer not executed in automated tests. |
-| `dist/win-unpacked/` | — | Unpacked build; `resources/` contains `app.asar`, `bin/yt-dlp.exe`, `extension/`. |
+| Artifact | Before size opts | Final size | Status |
+|---|---|---|---|
+| `dist/MyIDM-1.0.0-portable.exe` | 127.7 MB | **112.9 MB** | Built and smoke-tested: launches, renders the UI without the removed GPU DLLs, API up (51234, or next free port if an installed MyIDM is running), Settings shows yt-dlp bundled 2026.12.12, FFmpeg found, Node.js runtime; data folder is `MyIDM-Data` next to the exe (created during the smoke run) with extension synced to `MyIDM-Data\extension` (10 files) and `state.json` version 2 (`minimizeToTray: true`). Start-with-Windows toggle verified: HKCU Run entry `com.myidm.app = "<exe>" --hidden` added when ON and removed when OFF. |
+| `dist/MyIDM-Setup-1.0.0.exe` (+ `.blockmap`) | 138.4 MB | **122.0 MB** | Built; installer not executed in automated tests. |
+| `dist/win-unpacked/` | ~380 MB | **301.7 MB** | Unpacked build; `resources/` contains `app.asar`, `bin/yt-dlp.exe`, `extension/`; 1 locale file. |
 
 No code-signing certificate is configured; electron-builder skips signing.
 
@@ -249,5 +259,8 @@ No code-signing certificate is configured; electron-builder skips signing.
 - **YouTube bot checks**: some videos require cookies from a signed-in browser (Settings → Media → Use browser cookies); cookie decryption can fail while the browser is open.
 - **Clipboard capture** is a link-monitor prompt owned by MyIDM, not a browser-extension capture inside the page.
 - **Extension installation** is manual via "Load unpacked" (no Chrome Web Store listing, no native messaging installer).
-- **Portable exe** extracts Electron to a temp folder on each launch (standard electron-builder portable behavior), so first launch is a few seconds slower.
+- **Portable exe** extracts Electron to a temp folder on each launch (standard electron-builder portable behavior), so first launch is a few seconds slower. Its data lives in `MyIDM-Data` next to the exe; if that location is read-only the app falls back to `%APPDATA%\MyIDM`.
+- **Portable + `--hidden`:** the portable stub forwards all command-line arguments to the inner exe (`templates/nsis/portable.nsi`: `StdUtils.GetAllParameters` → `ExecWait … $R0`), so the startup entry `MyIDM-1.0.0-portable.exe --hidden` starts in the tray. Verified for the inner exe in dev packaged output (`startHidden=true`, window not shown); the portable stub's forwarding was confirmed from the electron-builder template.
+- **Start with Windows** only works for the packaged app (dev runs are a no-op). The entry is per-user (HKCU) and has no admin requirement. If the user moves the portable exe, the entry is updated the next time the app starts with the setting still on.
+- **Removed GPU components** (`dxcompiler.dll`, `vk_swiftshader.dll`, `vulkan-1.dll`): only used by WebGPU and the software-Vulkan WebGL fallback, neither of which MyIDM uses. Smoke-tested: no errors on stderr, UI renders, GPU cache is created, API and downloads work. On machines without any working D3D11 driver Chromium falls back to its normal software rasterizer.
 - The build produces unsigned executables (SmartScreen may warn on other machines).

@@ -13,6 +13,32 @@ const APP_NAME = 'MyIDM';
 app.setName(APP_NAME);
 if (process.platform === 'win32') app.setAppUserModelId('com.myidm.app');
 
+// Portable builds keep their data next to the executable (truly portable).
+// Must happen before requestSingleInstanceLock(), which stores its lock under userData.
+if (process.env.PORTABLE_EXECUTABLE_DIR) {
+  try {
+    const portableData = path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'MyIDM-Data');
+    fs.mkdirSync(portableData, { recursive: true });
+    app.setPath('userData', portableData);
+  } catch (err) {
+    console.log('[MyIDM] portable data folder unavailable, using default:', err && err.message);
+  }
+} else if (process.env.MYIDM_STATE_DIR) {
+  // Test / automation runs: keep Electron's lock and cache out of the real profile
+  // so a running installed MyIDM does not interfere with the test instance.
+  try {
+    const testData = path.resolve(process.env.MYIDM_STATE_DIR);
+    fs.mkdirSync(testData, { recursive: true });
+    app.setPath('userData', testData);
+  } catch (err) {
+    console.log('[MyIDM] test data folder unavailable:', err && err.message);
+  }
+}
+
+// Launched with --hidden (e.g. from Windows startup) -> stay in the tray.
+const startHidden = process.argv.includes('--hidden');
+let trayHintShown = false;
+
 const gotLock = app.requestSingleInstanceLock();
 
 let mainWindow = null;
@@ -77,6 +103,23 @@ function syncBundledExtension() {
 
 function log(...args) {
   console.log('[MyIDM]', ...args);
+}
+
+/**
+ * Registers/unregisters MyIDM in the Windows startup items (HKCU Run), launched
+ * hidden so it starts in the tray. For the portable exe the startup entry must
+ * point at the portable executable itself, not the temp-extracted inner exe.
+ */
+function applyLaunchAtLogin(enabled) {
+  if (process.platform !== 'win32') return;
+  if (!app.isPackaged) return; // dev runs would register electron.exe without the app
+  try {
+    const entry = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+    app.setLoginItemSettings({ openAtLogin: !!enabled, path: entry, args: ['--hidden'] });
+    log(enabled ? 'launch at login enabled:' : 'launch at login disabled:', entry);
+  } catch (err) {
+    log('launch-at-login update failed:', err.message);
+  }
 }
 
 function getYtdlpVersion(tools) {
@@ -156,12 +199,25 @@ function createWindow() {
 
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
+    if (!startHidden) mainWindow.show();
   });
   mainWindow.on('close', (e) => {
     if (!isQuitting && engine && engine.settings.minimizeToTray) {
       e.preventDefault();
       mainWindow.hide();
+      if (!trayHintShown && process.env.MYIDM_SMOKE !== '1') {
+        trayHintShown = true;
+        try {
+          if (Notification.isSupported()) {
+            new Notification({
+              title: `${APP_NAME} is still running`,
+              body: 'Downloads continue in the background. Use the tray icon to reopen or exit.',
+            }).show();
+          }
+        } catch {
+          /* ignore */
+        }
+      }
     }
   });
   mainWindow.on('closed', () => {
@@ -277,12 +333,7 @@ function registerIpc() {
   handle('settings:set', (_e, patch = {}) => {
     const before = { ...engine.settings };
     const next = engine.updateSettings(patch);
-    if (before.autoStart === false && next.autoStart === true) {
-      // nothing extra: pump is called by updateSettings
-    }
-    if (before.minimizeToTray !== next.minimizeToTray) {
-      // no-op; behaviour read from settings on window close
-    }
+    if (before.launchAtLogin !== next.launchAtLogin) applyLaunchAtLogin(next.launchAtLogin);
     return next;
   });
 
@@ -409,6 +460,9 @@ async function bootstrap() {
   createWindow();
   createTray();
 
+  // Keep the startup entry in sync (e.g. if the portable exe was moved).
+  if (engine.settings.launchAtLogin && !process.env.MYIDM_STATE_DIR) applyLaunchAtLogin(true);
+
   if (process.env.MYIDM_SMOKE === '1') {
     const out = process.env.MYIDM_SMOKE_OUT || path.join(os.tmpdir(), 'myidm-smoke.png');
     mainWindow.webContents.on('console-message', (event, level, message, line, sourceId) => {
@@ -420,6 +474,7 @@ async function bootstrap() {
     mainWindow.webContents.on('did-fail-load', (...args) => log('did-fail-load', args.slice(1).join(' ')));
     mainWindow.webContents.on('render-process-gone', (_e, details) => log('render-process-gone', JSON.stringify(details)));
     setTimeout(async () => {
+      log('smoke window state: visible=' + mainWindow.isVisible() + ' startHidden=' + startHidden);
       const smokeJs = process.env.MYIDM_SMOKE_JS;
       if (smokeJs && fs.existsSync(smokeJs)) {
         try {

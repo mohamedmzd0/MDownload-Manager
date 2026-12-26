@@ -772,7 +772,8 @@ function populateSettingsForm() {
   $('set-auto-start').checked = !!s.autoStart;
   $('set-clipboard').checked = s.clipboardWatch !== false;
   $('set-notify').checked = s.notifyOnComplete !== false;
-  $('set-tray').checked = !!s.minimizeToTray;
+  $('set-tray').checked = s.minimizeToTray !== false;
+  $('set-launch').checked = !!s.launchAtLogin;
 }
 
 function syncSettingsInputsFromState() {

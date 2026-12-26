@@ -24,6 +24,11 @@
     "appId": "com.myidm.app",
     "productName": "MyIDM",
     "copyright": "Copyright © 2026 MyIDM",
+    "compression": "maximum",
+    "electronLanguages": [
+      "en-US"
+    ],
+    "afterPack": "scripts/after-pack.js",
     "directories": {
       "output": "dist",
       "buildResources": "assets"
@@ -33,7 +38,6 @@
       "preload.js",
       "src/**/*",
       "renderer/**/*",
-      "extension/**/*",
       "assets/**/*",
       "package.json"
     ],

@@ -327,6 +327,30 @@ select {
   word-break: break-word;
 }
 
+.credit {
+  font-size: 11px;
+  color: var(--text-faint);
+  text-align: center;
+  padding: 2px 4px 0;
+  line-height: 1.4;
+}
+
+.credit b {
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.empty-credit {
+  margin-top: 22px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.empty-credit b {
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
 /* ------------------------------------------------------------------ buttons */
 
 .btn {

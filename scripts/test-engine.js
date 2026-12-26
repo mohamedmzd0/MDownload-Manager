@@ -14,6 +14,11 @@ const { DownloadEngine } = require('../src/engine/DownloadEngine');
 
 const DATA = crypto.randomBytes(8 * 1024 * 1024 + 12345);
 const DATA_HASH = crypto.createHash('sha256').update(DATA).digest('hex');
+const DATA_A = crypto.randomBytes(2 * 1024 * 1024 + 777);
+const DATA_B = crypto.randomBytes(2 * 1024 * 1024 + 555);
+const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+const DATA_A_HASH = sha256(DATA_A);
+const DATA_B_HASH = sha256(DATA_B);
 
 function sendData(req, res, buf, { ranges = true, filename = 'test-file.bin', delay = 80, chunk = 64 * 1024, contentType = 'application/octet-stream' } = {}) {
   let start = 0;
@@ -61,6 +66,9 @@ const server = http.createServer((req, res) => {
     return res.end();
   }
   if (u.pathname === '/slow-small.bin') return sendData(req, res, DATA.subarray(0, 300 * 1024), { filename: 'small.bin', delay: 120 });
+  // Two different files that both advertise the same name (same-name concurrency test).
+  if (u.pathname === '/same-a') return sendData(req, res, DATA_A, { filename: 'duplicate.bin', delay: 25 });
+  if (u.pathname === '/same-b') return sendData(req, res, DATA_B, { filename: 'duplicate.bin', delay: 25 });
   res.writeHead(404, { 'Content-Type': 'text/plain' });
   res.end('not found');
 });
@@ -232,6 +240,81 @@ async function main() {
     // 300KB at 120KB/s => at least ~2.1s (the server itself also delays, which only adds time)
     assert.ok(elapsed > 1.8, `limit should slow the download; elapsed=${elapsed.toFixed(2)}s`);
     ok(`speed limit honored (300 KB took ${elapsed.toFixed(2)}s at 120 KB/s cap)`);
+    await engine.shutdown();
+  }
+
+  // ---------------------------------------------------------------- test 7
+  {
+    console.log('Test 7: resume after the .part file was deleted or truncated');
+    const dir = tmpDir('myidm-t7-');
+    const stateDir = tmpDir('myidm-s7-');
+    const engine = new DownloadEngine({ stateDir, binDir: path.join(__dirname, '..', 'bin'), settings: { downloadDir: dir, connections: 4 } });
+
+    const { task: a } = engine.addUrl(`${base}/file.bin`);
+    await waitFor(engine, a.id, (x) => x.status === 'downloading' && x.downloaded > 400 * 1024, 15000, 'progress before delete');
+    await engine.pause(a.id);
+    assert.ok(fs.existsSync(a.partPath), '.part exists after pause');
+    fs.unlinkSync(a.partPath); // e.g. the user or a cleanup tool removed it
+    engine.resume(a.id);
+    const doneA = await waitFor(engine, a.id, (x) => x.status === 'completed' || x.status === 'error', 30000, 'completion after deleted .part');
+    assert.strictEqual(doneA.status, 'completed', doneA.error || '');
+    assert.strictEqual(sha256File(doneA.filePath), DATA_HASH, 'hash matches after .part was deleted');
+
+    const { task: b } = engine.addUrl(`${base}/file.bin`);
+    assert.notStrictEqual(b.id, a.id, 'second download is a new task');
+    await waitFor(engine, b.id, (x) => x.status === 'downloading' && x.downloaded > 400 * 1024, 15000, 'progress before truncate');
+    await engine.pause(b.id);
+    fs.truncateSync(b.partPath, 1024); // .part exists but is shorter than the saved progress
+    engine.resume(b.id);
+    const doneB = await waitFor(engine, b.id, (x) => x.status === 'completed' || x.status === 'error', 30000, 'completion after truncated .part');
+    assert.strictEqual(doneB.status, 'completed', doneB.error || '');
+    assert.strictEqual(sha256File(doneB.filePath), DATA_HASH, 'hash matches after .part was truncated');
+    ok('deleted or truncated .part restarts cleanly and still matches the source hash');
+    await engine.shutdown();
+  }
+
+  // ---------------------------------------------------------------- test 8
+  {
+    console.log('Test 8: requested save folder is created / validated');
+    const root = tmpDir('myidm-t8-');
+    const stateDir = tmpDir('myidm-s8-');
+    const engine = new DownloadEngine({ stateDir, binDir: path.join(__dirname, '..', 'bin'), settings: { downloadDir: root, connections: 2 } });
+    const wanted = path.join(root, 'nested', 'new folder');
+    assert.ok(!fs.existsSync(wanted));
+    const { task } = engine.addUrl(`${base}/slow-small.bin`, { dir: wanted });
+    assert.strictEqual(task.dir, path.resolve(wanted), 'task uses the requested folder');
+    assert.ok(fs.existsSync(wanted), 'requested folder was created');
+    const t = await waitFor(engine, task.id, (x) => x.status === 'completed' || x.status === 'error', 20000, 'completion in new folder');
+    assert.strictEqual(t.status, 'completed', t.error || '');
+    assert.ok(fs.existsSync(path.join(wanted, t.fileName)), 'file saved in the requested folder');
+
+    const blocker = path.join(root, 'not-a-folder');
+    fs.writeFileSync(blocker, 'x');
+    assert.throws(() => engine.addUrl(`${base}/slow-small.bin?x=1`, { dir: blocker }), /Cannot save to/);
+    ok('non-existent save folder is created; a file used as a folder gives a clear error');
+    await engine.shutdown();
+  }
+
+  // ---------------------------------------------------------------- test 9
+  {
+    console.log('Test 9: concurrent downloads with the same file name');
+    const dir = tmpDir('myidm-t9-');
+    const stateDir = tmpDir('myidm-s9-');
+    const engine = new DownloadEngine({ stateDir, binDir: path.join(__dirname, '..', 'bin'), settings: { downloadDir: dir, connections: 4, maxConcurrent: 4 } });
+    const { task: a } = engine.addUrl(`${base}/same-a`);
+    const { task: b } = engine.addUrl(`${base}/same-b`);
+    const [ta, tb] = await Promise.all([
+      waitFor(engine, a.id, (x) => x.status === 'completed' || x.status === 'error', 30000, 'first duplicate completion'),
+      waitFor(engine, b.id, (x) => x.status === 'completed' || x.status === 'error', 30000, 'second duplicate completion'),
+    ]);
+    assert.strictEqual(ta.status, 'completed', ta.error || '');
+    assert.strictEqual(tb.status, 'completed', tb.error || '');
+    const names = [path.basename(ta.filePath), path.basename(tb.filePath)].sort();
+    assert.deepStrictEqual(names, ['duplicate (1).bin', 'duplicate.bin'], 'files got distinct names: ' + names.join(', '));
+    const hashes = [sha256File(ta.filePath), sha256File(tb.filePath)].sort();
+    assert.deepStrictEqual(hashes, [DATA_A_HASH, DATA_B_HASH].sort(), 'both files have intact, distinct content');
+    assert.ok(!fs.existsSync(path.join(dir, 'duplicate.bin.part')) && !fs.existsSync(path.join(dir, 'duplicate (1).bin.part')), 'no leftover .part files');
+    ok('concurrent same-name downloads are saved as duplicate.bin and duplicate (1).bin without corruption');
     await engine.shutdown();
   }
 

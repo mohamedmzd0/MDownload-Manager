@@ -65,12 +65,12 @@ function filenameFromUrl(urlStr) {
   }
 }
 
-function uniquePath(dir, fileName) {
+function uniquePath(dir, fileName, isTaken = null) {
   const ext = path.extname(fileName);
   const base = fileName.slice(0, fileName.length - ext.length) || 'download';
   let candidate = path.join(dir, fileName);
   let i = 1;
-  while (fs.existsSync(candidate) || fs.existsSync(candidate + '.part')) {
+  while (fs.existsSync(candidate) || fs.existsSync(candidate + '.part') || (isTaken ? isTaken(candidate) : false)) {
     candidate = path.join(dir, `${base} (${i})${ext}`);
     i++;
   }

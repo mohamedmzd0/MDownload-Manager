@@ -93,6 +93,7 @@
             <div class="speed-card-sub" id="active-info">No active downloads</div>
           </div>
           <div class="api-hint" id="api-hint">Browser API: starting…</div>
+          <div class="credit">Created by <b>Mohamed Abdelaziz</b></div>
         </div>
       </aside>
 
@@ -132,6 +133,7 @@
             <div class="empty-title" id="empty-title">No downloads yet</div>
             <div class="empty-text" id="empty-text">Click <b>New Download</b> and paste a link — or just copy a link and MyIDM will offer to download it.</div>
             <button class="btn btn-primary" id="empty-add" type="button"><svg class="ico"><use href="#i-plus"/></svg><span>New Download</span></button>
+            <div class="empty-credit">Created by <b>Mohamed Abdelaziz</b></div>
           </div>
         </section>
 
@@ -180,7 +182,8 @@
                 <label class="toggle"><input id="set-auto-start" data-setting="autoStart" type="checkbox" /><span class="toggle-ui"></span><span><b>Start downloads automatically</b><small>When off, new downloads are added as paused.</small></span></label>
                 <label class="toggle"><input id="set-clipboard" data-setting="clipboardWatch" type="checkbox" /><span class="toggle-ui"></span><span><b>Monitor clipboard for links</b><small>Copy a link and MyIDM offers to download it.</small></span></label>
                 <label class="toggle"><input id="set-notify" data-setting="notifyOnComplete" type="checkbox" /><span class="toggle-ui"></span><span><b>Notify me when a download completes</b><small>Shows a Windows notification.</small></span></label>
-                <label class="toggle"><input id="set-tray" data-setting="minimizeToTray" type="checkbox" /><span class="toggle-ui"></span><span><b>Minimize to system tray on close</b><small>Closing the window keeps downloads running in the tray.</small></span></label>
+                <label class="toggle"><input id="set-tray" data-setting="minimizeToTray" type="checkbox" /><span class="toggle-ui"></span><span><b>Minimize to system tray on close</b><small>Closing the window keeps downloads running in the tray. Quit from the tray icon to stop MyIDM completely.</small></span></label>
+                <label class="toggle"><input id="set-launch" data-setting="launchAtLogin" type="checkbox" /><span class="toggle-ui"></span><span><b>Start MyIDM with Windows</b><small>Starts quietly in the system tray when you sign in.</small></span></label>
               </div>
             </div>
 
@@ -249,6 +252,7 @@
               <h2><svg class="ico"><use href="#i-layers"/></svg> About MyIDM</h2>
               <p class="muted">A fast, modern download manager: multi-connection downloads, pause &amp; resume, queueing, speed limit, browser integration and media downloads via yt-dlp.</p>
               <div class="tool-line"><span>Version</span><span id="about-version">—</span></div>
+              <div class="tool-line"><span>Created by</span><span>Mohamed Abdelaziz</span></div>
               <div class="tool-line"><span>Data folder</span><span id="about-data">—</span></div>
               <div class="tool-line"><span>Built-in downloader</span><span>HTTP/HTTPS with Range requests</span></div>
             </div>

@@ -68,7 +68,7 @@ async function main() {
   fs.writeFileSync(
     path.join(stateDir, 'state.json'),
     JSON.stringify({
-      version: 1,
+      version: 2,
       settings: { downloadDir: dlDir, maxConcurrent: 2, connections: 8, clipboardWatch: false, port: API_PORT, ffmpegPath: '', mediaCookiesBrowser: '' },
       tasks: [],
     })

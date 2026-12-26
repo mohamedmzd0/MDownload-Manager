@@ -150,10 +150,12 @@ class HttpDownload extends EventEmitter {
         this.resumable = !!p.rangeSupported && p.size > 0;
         const name = sanitizeFilename(this._requestedName || p.filename || 'download');
         fs.mkdirSync(this.dir, { recursive: true });
-        const filePath = uniquePath(this.dir, name);
+        // Avoid names already claimed by another task that is still probing/starting.
+        const filePath = uniquePath(this.dir, name, (candidate) => !!(this.ctx.isReserved && this.ctx.isReserved(candidate)));
         this.filePath = filePath;
         this.partPath = filePath + '.part';
         this.fileName = path.basename(filePath);
+        if (this.ctx.reservePath) this.ctx.reservePath(filePath);
         this.probed = true;
         this._notify();
       }
@@ -179,9 +181,18 @@ class HttpDownload extends EventEmitter {
         this.segments = [{ start: 0, end, done: 0 }];
         await fd.truncate(0);
       } else {
-        if (!this.segments.length) this._initSegments();
         const st = await fd.stat();
-        if (st.size < this.size) await fd.truncate(this.size);
+        // If the .part file was deleted or shortened, the saved segment progress
+        // no longer matches the bytes on disk: start over instead of producing a
+        // file with zero-filled holes.
+        if (!existed || (this.segments.length && st.size < this._maxWritten())) {
+          this.segments = [];
+          this.downloaded = 0;
+          await fd.truncate(0);
+        }
+        if (!this.segments.length) this._initSegments();
+        const st2 = await fd.stat();
+        if (st2.size < this.size) await fd.truncate(this.size);
         this.downloaded = this._sumDone();
       }
       this._tickBytes = this.downloaded;
@@ -251,6 +262,13 @@ class HttpDownload extends EventEmitter {
 
   _sumDone() {
     return this.segments.reduce((a, s) => a + Math.min(s.done, s.end - s.start + 1), 0);
+  }
+
+  /** Highest byte offset known to have been written to the .part file. */
+  _maxWritten() {
+    let max = 0;
+    for (const s of this.segments) if (s.done > 0) max = Math.max(max, s.start + s.done);
+    return max;
   }
 
   _launchLoop(seg, token) {
@@ -476,13 +494,15 @@ class HttpDownload extends EventEmitter {
     if (this.size <= 0) this.size = this.downloaded;
     if (this.resumable) this.downloaded = this.size;
 
+    const reservedPath = this.filePath;
     let target = this.filePath;
     if (fs.existsSync(target)) {
       const dir = path.dirname(target);
       const ext = path.extname(target);
       const base = path.basename(target, ext);
+      const taken = (p) => fs.existsSync(p) || fs.existsSync(p + '.part') || !!(this.ctx.isReserved && this.ctx.isReserved(p));
       let i = 1;
-      while (fs.existsSync(path.join(dir, `${base} (${i})${ext}`))) i++;
+      while (taken(path.join(dir, `${base} (${i})${ext}`))) i++;
       target = path.join(dir, `${base} (${i})${ext}`);
     }
     let renamed = false;
@@ -507,6 +527,8 @@ class HttpDownload extends EventEmitter {
     this.speed = 0;
     this.eta = 0;
     this.segments = [];
+    // The finished file now exists on disk; release the in-memory name claim.
+    if (this.ctx.releasePath) this.ctx.releasePath(reservedPath);
     if (!this.removed) this._notify();
   }
 

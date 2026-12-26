@@ -18,7 +18,9 @@ function defaultSettings(defaultDownloadDir) {
     speedLimitKB: 0,
     autoStart: true,
     clipboardWatch: true,
-    minimizeToTray: false,
+    notifyOnComplete: true,
+    minimizeToTray: true,
+    launchAtLogin: false,
     port: 51234,
     mediaCookiesBrowser: '',
     ffmpegPath: '',
@@ -46,6 +48,7 @@ class DownloadEngine extends EventEmitter {
     this._saving = null;
     this._pumpScheduled = false;
     this._lastTick = Date.now();
+    this._reservedPaths = new Set();
 
     const defaults = defaultSettings(settings.downloadDir);
     let saved = {};
@@ -55,6 +58,11 @@ class DownloadEngine extends EventEmitter {
       }
     } catch {
       saved = {};
+    }
+    // State format v2: closing the window minimizes to the tray by default.
+    // v1 wrote minimizeToTray=false even when the user never changed it, so migrate once.
+    if ((saved.version || 1) < 2 && saved.settings && saved.settings.minimizeToTray === false) {
+      saved.settings = { ...saved.settings, minimizeToTray: true };
     }
     // `settings` passed to the constructor act as defaults for a first run;
     // values saved by the user always win on later runs.
@@ -68,6 +76,13 @@ class DownloadEngine extends EventEmitter {
       limiter: this.limiter,
       onChange: () => this._onTaskChange(),
       getTools: () => this.getTools(),
+      isReserved: (p) => this._reservedPaths.has(this._pathKey(p)),
+      reservePath: (p) => {
+        this._reservedPaths.add(this._pathKey(p));
+      },
+      releasePath: (p) => {
+        this._reservedPaths.delete(this._pathKey(p));
+      },
     };
 
     const savedTasks = Array.isArray(saved.tasks) ? saved.tasks : [];
@@ -78,6 +93,8 @@ class DownloadEngine extends EventEmitter {
         else if (status === 'queued' && !this.settings.autoStart) status = 'paused';
         const task = this._createTask({ ...meta, status });
         this.tasks.set(task.id, task);
+        // Keep restored, unfinished HTTP downloads from colliding with new ones.
+        if (task.kind === 'http' && task.probed && task.filePath && task.status !== 'completed') this.ctx.reservePath(task.filePath);
       } catch {
         /* skip corrupt entry */
       }
@@ -98,7 +115,9 @@ class DownloadEngine extends EventEmitter {
     s.downloadDir = String(s.downloadDir || defaultSettings().downloadDir);
     s.autoStart = s.autoStart !== false;
     s.clipboardWatch = s.clipboardWatch !== false;
-    s.minimizeToTray = !!s.minimizeToTray;
+    s.notifyOnComplete = s.notifyOnComplete !== false;
+    s.minimizeToTray = s.minimizeToTray !== false;
+    s.launchAtLogin = !!s.launchAtLogin;
     s.mediaCookiesBrowser = ['', 'chrome', 'edge', 'firefox', 'brave', 'opera', 'vivaldi'].includes(s.mediaCookiesBrowser)
       ? s.mediaCookiesBrowser
       : '';
@@ -107,6 +126,30 @@ class DownloadEngine extends EventEmitter {
 
   _createTask(meta) {
     return meta.kind === 'media' ? new MediaTask(meta, this.ctx) : new HttpDownload(meta, this.ctx);
+  }
+
+  _pathKey(p) {
+    const resolved = path.resolve(String(p));
+    return process.platform === 'win32' || process.platform === 'darwin' ? resolved.toLowerCase() : resolved;
+  }
+
+  /** Resolves the save folder for a new task, creating it when needed. */
+  _resolveDir(requested) {
+    const candidate = requested ? String(requested).trim() : '';
+    const dir = path.resolve(candidate || this.settings.downloadDir);
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      if (!fs.statSync(dir).isDirectory()) throw Object.assign(new Error('not a folder'), { code: 'ENOTDIR' });
+    } catch (err) {
+      const reason =
+        err.code === 'EEXIST' || err.code === 'ENOTDIR'
+          ? 'a file with that name already exists'
+          : err.code === 'EACCES' || err.code === 'EPERM'
+            ? 'permission denied'
+            : err.message || String(err);
+      throw new Error(`Cannot save to "${dir}": ${reason}`);
+    }
+    return dir;
   }
 
   getTools() {
@@ -130,7 +173,9 @@ class DownloadEngine extends EventEmitter {
     if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('Only http:// and https:// links are supported');
 
     const kind = opts.kind === 'media' || media.isMediaUrl(cleanUrl) ? 'media' : 'http';
-    const dir = opts.dir && fs.existsSync(opts.dir) ? opts.dir : this.settings.downloadDir;
+    // Use the requested folder (creating it if needed). Never silently download
+    // to a different folder than the one the user asked for.
+    const dir = this._resolveDir(opts.dir);
 
     // Avoid duplicate active/paused tasks for the same URL
     if (opts.dedupe !== false) {
@@ -253,6 +298,7 @@ class DownloadEngine extends EventEmitter {
     } catch {
       /* ignore */
     }
+    if (t.filePath) this.ctx.releasePath(t.filePath);
     this._onTaskChange();
   }
 
@@ -361,7 +407,7 @@ class DownloadEngine extends EventEmitter {
       try {
         const data = JSON.stringify(
           {
-            version: 1,
+            version: 2,
             savedAt: Date.now(),
             settings: this.settings,
             tasks: [...this.tasks.values()].map((t) => t.toJSON()),
