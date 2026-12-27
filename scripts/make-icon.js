@@ -1,6 +1,11 @@
 'use strict';
 
-/* Generates the MyIDM app icon + Chrome extension icons without any dependencies.
+/* Generates the MyIDM app icon + Chrome extension icons from the master artwork
+ * without any runtime dependencies.
+ *
+ * Master: docs/brand/logo-512.png (512x512 RGBA, rounded transparent corners).
+ * Created once from the original artwork with scripts/prepare-logo.js.
+ *
  * Run: node scripts/make-icon.js
  */
 
@@ -8,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-// ----------------------------------------------------------------- PNG encoder
+// ----------------------------------------------------------------- PNG codec
 
 const CRC_TABLE = (() => {
   const table = new Int32Array(256);
@@ -55,91 +60,151 @@ function encodePNG(width, height, rgba) {
   return Buffer.concat([sig, pngChunk('IHDR', ihdr), pngChunk('IDAT', idat), pngChunk('IEND', Buffer.alloc(0))]);
 }
 
-// ------------------------------------------------------------- SDF icon shape
-
-function roundedRectSDF(px, py, cx, cy, hw, hh, r) {
-  const qx = Math.abs(px - cx) - (hw - r);
-  const qy = Math.abs(py - cy) - (hh - r);
-  const ax = Math.max(qx, 0);
-  const ay = Math.max(qy, 0);
-  return Math.hypot(ax, ay) + Math.min(Math.max(qx, qy), 0) - r;
+/** Decodes an 8-bit non-interlaced RGBA (type 6) or RGB (type 2) PNG into RGBA bytes. */
+function decodePNG(buf) {
+  if (buf.readUInt32BE(0) !== 0x89504e47) throw new Error('Not a PNG file');
+  let pos = 8;
+  let width = 0;
+  let height = 0;
+  let colorType = 6;
+  const idat = [];
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const type = buf.toString('ascii', pos + 4, pos + 8);
+    const data = buf.subarray(pos + 8, pos + 8 + len);
+    pos += 12 + len;
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      const bitDepth = data[8];
+      colorType = data[9];
+      const interlace = data[12];
+      if (bitDepth !== 8 || (colorType !== 6 && colorType !== 2) || interlace !== 0) {
+        throw new Error(`Unsupported PNG (depth ${bitDepth}, color type ${colorType}, interlace ${interlace})`);
+      }
+    } else if (type === 'IDAT') {
+      idat.push(data);
+    } else if (type === 'IEND') {
+      break;
+    }
+  }
+  const channels = colorType === 6 ? 4 : 3;
+  const stride = width * channels;
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const pixels = Buffer.alloc(stride * height);
+  let prev = Buffer.alloc(stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    const line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+    const out = pixels.subarray(y * stride, (y + 1) * stride);
+    for (let x = 0; x < stride; x++) {
+      const a = x >= channels ? out[x - channels] : 0;
+      const b = prev[x];
+      const c = x >= channels ? prev[x - channels] : 0;
+      let v = line[x];
+      if (filter === 1) v += a;
+      else if (filter === 2) v += b;
+      else if (filter === 3) v += (a + b) >> 1;
+      else if (filter === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a);
+        const pb = Math.abs(p - b);
+        const pc = Math.abs(p - c);
+        v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      }
+      out[x] = v & 0xff;
+    }
+    prev = out;
+  }
+  if (channels === 4) return { width, height, data: pixels };
+  const rgba = Buffer.alloc(width * height * 4);
+  for (let i = 0, j = 0; i < pixels.length; i += 3, j += 4) {
+    rgba[j] = pixels[i];
+    rgba[j + 1] = pixels[i + 1];
+    rgba[j + 2] = pixels[i + 2];
+    rgba[j + 3] = 255;
+  }
+  return { width, height, data: rgba };
 }
 
-function capsuleSDF(px, py, ax, ay, bx, by, r) {
-  const pax = px - ax;
-  const pay = py - ay;
-  const bax = bx - ax;
-  const bay = by - ay;
-  const h = Math.max(0, Math.min(1, (pax * bax + pay * bay) / (bax * bax + bay * bay)));
-  return Math.hypot(pax - bax * h, pay - bay * h) - r;
-}
+// ----------------------------------------------------------- area resampling
 
-/** Returns an RGBA buffer (size x size) with the MyIDM logo. */
-function renderIcon(size) {
-  const out = Buffer.alloc(size * size * 4);
-  const u = size / 512; // design space is 512 x 512
-  const edge = Math.max(0.8, 1.4 * u);
+const clampByte = (v) => Math.max(0, Math.min(255, Math.round(v)));
 
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const px = (x + 0.5) / u;
-      const py = (y + 0.5) / u;
-
-      // Background: rounded square with diagonal blue -> cyan gradient
-      const dBg = roundedRectSDF(px, py, 256, 256, 248, 248, 112);
-      const aBg = Math.max(0, Math.min(1, 0.5 - dBg / edge));
-      if (aBg <= 0) continue;
-
-      const t = Math.max(0, Math.min(1, (px + py) / 1024));
-      const lift = 0.1 * Math.max(0, 1 - py / 420);
-      let br = 37 + (6 - 37) * t + 255 * lift * 0.35;
-      let bg = 99 + (182 - 99) * t + 255 * lift * 0.35;
-      let bb = 235 + (212 - 235) * t + 255 * lift * 0.35;
-
-      // subtle darkening towards the bottom for depth
-      const depth = 0.12 * Math.max(0, (py - 300) / 212);
-      br *= 1 - depth;
-      bg *= 1 - depth;
-      bb *= 1 - depth;
-
-      // Foreground (white arrow + tray line)
-      const shaft = capsuleSDF(px, py, 256, 120, 256, 280, 24);
-      const headL = capsuleSDF(px, py, 172, 208, 256, 292, 24);
-      const headR = capsuleSDF(px, py, 340, 208, 256, 292, 24);
-      const tray = roundedRectSDF(px, py, 256, 386, 122, 23, 23);
-      const dFg = Math.min(shaft, headL, headR, tray);
-      const aFg = Math.max(0, Math.min(1, 0.5 - dFg / edge));
-
-      // soft shadow under the arrow
-      const dShadow = Math.min(shaft, headL, headR, tray);
-      const shadowShift = Math.min(
-        capsuleSDF(px, py, 256, 126, 256, 286, 24),
-        capsuleSDF(px, py, 172, 214, 256, 298, 24),
-        capsuleSDF(px, py, 340, 214, 256, 298, 24),
-        roundedRectSDF(px, py, 256, 392, 122, 23, 23)
-      );
-      const aShadow = Math.max(0, Math.min(1, 0.5 - shadowShift / (edge * 2.2))) * 0.22;
-
-      // composite shadow over bg
-      let r = br * (1 - aShadow);
-      let g = bg * (1 - aShadow);
-      let b = bb * (1 - aShadow);
-
-      // composite foreground
-      r = 255 * aFg + r * (1 - aFg);
-      g = 255 * aFg + g * (1 - aFg);
-      b = 255 * aFg + b * (1 - aFg);
-      void dShadow;
-
-      const idx = (y * size + x) * 4;
-      out[idx] = Math.max(0, Math.min(255, Math.round(r)));
-      out[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
-      out[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
-      out[idx + 3] = Math.round(255 * aBg);
+/** High-quality box/area resample (correct for large downscales), alpha-aware. */
+function resizeRGBA(src, sw, sh, dw, dh) {
+  if (sw === dw && sh === dh) return Buffer.from(src);
+  // Horizontal pass -> premultiplied floats.
+  const tmp = new Float64Array(dw * sh * 4);
+  const xScale = sw / dw;
+  for (let y = 0; y < sh; y++) {
+    for (let dx = 0; dx < dw; dx++) {
+      const x0 = dx * xScale;
+      const x1 = x0 + xScale;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
+      let wsum = 0;
+      const sxEnd = Math.min(sw, Math.ceil(x1));
+      for (let sx = Math.floor(x0); sx < sxEnd; sx++) {
+        const cover = Math.min(x1, sx + 1) - Math.max(x0, sx);
+        if (cover <= 0) continue;
+        const i = (y * sw + sx) * 4;
+        const al = src[i + 3] / 255;
+        r += src[i] * al * cover;
+        g += src[i + 1] * al * cover;
+        b += src[i + 2] * al * cover;
+        a += al * cover;
+        wsum += cover;
+      }
+      const o = (y * dw + dx) * 4;
+      tmp[o] = r / wsum;
+      tmp[o + 1] = g / wsum;
+      tmp[o + 2] = b / wsum;
+      tmp[o + 3] = a / wsum;
+    }
+  }
+  // Vertical pass -> unpremultiply.
+  const out = Buffer.alloc(dw * dh * 4);
+  const yScale = sh / dh;
+  for (let dy = 0; dy < dh; dy++) {
+    const y0 = dy * yScale;
+    const y1 = y0 + yScale;
+    const syEnd = Math.min(sh, Math.ceil(y1));
+    for (let dx = 0; dx < dw; dx++) {
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
+      let wsum = 0;
+      for (let sy = Math.floor(y0); sy < syEnd; sy++) {
+        const cover = Math.min(y1, sy + 1) - Math.max(y0, sy);
+        if (cover <= 0) continue;
+        const i = (sy * dw + dx) * 4;
+        r += tmp[i] * cover;
+        g += tmp[i + 1] * cover;
+        b += tmp[i + 2] * cover;
+        a += tmp[i + 3] * cover;
+        wsum += cover;
+      }
+      r /= wsum;
+      g /= wsum;
+      b /= wsum;
+      a /= wsum;
+      const o = (dy * dw + dx) * 4;
+      if (a > 1 / 512) {
+        out[o] = clampByte(r / a);
+        out[o + 1] = clampByte(g / a);
+        out[o + 2] = clampByte(b / a);
+        out[o + 3] = clampByte(a * 255);
+      }
     }
   }
   return out;
 }
+
+// ------------------------------------------------------------------- ICO
 
 function makeIco(pngBuffers) {
   // ICO container with PNG-compressed images (supported since Windows Vista)
@@ -166,6 +231,27 @@ function makeIco(pngBuffers) {
   return Buffer.concat([header, ...entries, ...pngBuffers.map((b) => b.png)]);
 }
 
+// ---------------------------------------------------------------- rendering
+
+const MASTER = path.join(__dirname, '..', 'docs', 'brand', 'logo-512.png');
+
+let masterCache = null;
+function loadMaster() {
+  if (!masterCache) {
+    if (!fs.existsSync(MASTER)) {
+      throw new Error(`Missing ${MASTER}. Create it first: node_modules\\electron\\dist\\electron.exe scripts/prepare-logo.js`);
+    }
+    masterCache = decodePNG(fs.readFileSync(MASTER));
+  }
+  return masterCache;
+}
+
+/** Returns an RGBA buffer (size x size) with the MyIDM logo. */
+function renderIcon(size) {
+  const m = loadMaster();
+  return resizeRGBA(m.data, m.width, m.height, size, size);
+}
+
 function main() {
   const root = path.join(__dirname, '..');
   const assets = path.join(root, 'assets');
@@ -173,8 +259,7 @@ function main() {
   fs.mkdirSync(assets, { recursive: true });
   fs.mkdirSync(extIcons, { recursive: true });
 
-  const png512 = encodePNG(512, 512, renderIcon(512));
-  fs.writeFileSync(path.join(assets, 'icon.png'), png512);
+  fs.writeFileSync(path.join(assets, 'icon.png'), encodePNG(512, 512, renderIcon(512)));
   console.log('wrote assets/icon.png');
 
   const icoSizes = [16, 24, 32, 48, 64, 128, 256];
@@ -183,10 +268,11 @@ function main() {
   console.log('wrote assets/icon.ico');
 
   for (const size of [16, 32, 48, 128]) {
-    const png = encodePNG(size, size, renderIcon(size));
-    fs.writeFileSync(path.join(extIcons, `icon${size}.png`), png);
+    fs.writeFileSync(path.join(extIcons, `icon${size}.png`), encodePNG(size, size, renderIcon(size)));
   }
   console.log('wrote extension/icons/icon{16,32,48,128}.png');
 }
 
-main();
+if (require.main === module) main();
+
+module.exports = { encodePNG, decodePNG, resizeRGBA, makeIco, renderIcon, loadMaster };

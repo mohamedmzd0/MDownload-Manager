@@ -1,14 +1,51 @@
-# MyIDM — Internet Download Manager for Windows
+<p align="center">
+  <img src="docs/brand/logo-512.png" width="120" alt="MyIDM logo" />
+</p>
 
-A fast, free download manager for Windows, built with Electron. It downloads files with multiple connections, pauses and resumes them (even after a restart), queues downloads, limits speed, integrates with Chrome/Edge, and downloads videos & music from YouTube, Facebook, Instagram, TikTok, X, Vimeo and many other sites.
+<h1 align="center">MyIDM — Free Internet Download Manager for Windows</h1>
 
-**Created by Mohamed Abdelaziz** · Free for personal use · v1.0.0
+<p align="center">
+  <b>100% free</b> · no ads · no account · no trial · v1.0.0 · Created by <b>Mohamed Abdelaziz</b>
+</p>
+
+**MyIDM** is a fast, **completely free** download manager for Windows. It downloads files with multiple connections, pauses and resumes them (even after a restart), queues downloads, limits speed, integrates with Chrome/Edge — and downloads **videos and music from YouTube, Facebook, Instagram, TikTok, X, Vimeo** and many other sites, as **video or MP3 audio**.
+
+---
+
+## Why MyIDM? (benefits)
+
+| What you get | Details |
+|---|---|
+| 🎬 **Download YouTube videos** | Paste a YouTube link and pick the quality: **4K / 1440p / 1080p / 720p / 480p / 360p / 144p** (video + audio merged automatically to MP4 with FFmpeg). |
+| 📘 **Download Facebook videos** | Public Facebook videos, Reels and `fb.watch` links work the same way — paste the link, choose the quality, download. |
+| 🎵 **Save video or music as MP3** | Choose **Audio only — MP3** to extract the sound of a YouTube/Facebook video or download a SoundCloud track as MP3. |
+| 🌐 **More than 20 media sites** | YouTube, Facebook, Instagram, TikTok, X (Twitter), Vimeo, Dailymotion, Twitch, SoundCloud, Reddit, Pinterest, LinkedIn, Snapchat, Rumble, Streamable, VK, OK.ru, Bandcamp… plus **any direct download link** on the web. |
+| ⚡ **Faster downloads** | Every direct link is downloaded with **8 parallel connections** (1–16 in Settings) and segments split dynamically while downloading. |
+| ⏸ **Pause, resume, retry** | Paused downloads continue where they stopped — even after closing and reopening MyIDM. |
+| 🧹 **Clean download folder** | While a file is downloading, temporary data is kept in a **hidden `.myidm-tmp` folder** inside the download folder and deleted automatically when the file finishes. You only see the finished file, never a pile of part files. |
+| 📋 **Queue & speed limit** | Choose how many files download at once (default 3) and cap the total speed so browsing stays smooth. |
+| 🧩 **Browser integration (Chrome / Edge)** | Take over browser downloads, add **"Download with MyIDM"** to the right-click menu, and pick video quality for media on pages. |
+| 📥 **Tray + start with Windows** | Closing the window hides MyIDM to the system tray and keeps downloading; optionally start quietly with Windows. |
+| 🔗 **Clipboard monitor** | Copy a download link and MyIDM offers to download it. |
+| 💸 **Free — really free** | No payment, no ads, no account, no premium tier, no watermarks. Free for personal use. |
+
+---
+
+## Screenshots
+
+![MyIDM main window](docs/screenshot-main.png)
+
+*The MyIDM main window: multi-connection downloads with live progress, speed, pause/resume, completed and failed items.*
+
+![MyIDM YouTube video download with quality picker](docs/screenshot-media.png)
+
+*Paste a YouTube, Facebook or other media link and choose the quality: best 4K/1080p video + audio, or audio-only MP3.*
 
 ---
 
 ## Download & install (step by step)
 
-You do **not** need to install Node.js, yt-dlp or any developer tools to use MyIDM. Just download one file from the **Releases** page and run it.
+You do **not** need to install Node.js, yt-dlp or any developer tools to use MyIDM. Just download one file from the **Releases** page and run it. MyIDM is **free**.
 
 ### Step 1 — Download
 
@@ -18,8 +55,8 @@ You do **not** need to install Node.js, yt-dlp or any developer tools to use MyI
 
    | File | Size | What is it? |
    |---|---|---|
-   | **`MyIDM-Setup-1.0.0.exe`** | ~122 MB | **Recommended.** The installer. Creates a Desktop shortcut and a Start-menu entry, and can be uninstalled normally. |
-   | **`MyIDM-1.0.0-portable.exe`** | ~113 MB | No installation. A single file you can put on a USB stick or in any folder. |
+   | **`MyIDM-Setup-1.0.0.exe`** | ~122.6 MB | **Recommended.** The installer. Creates a Desktop shortcut and a Start-menu entry, and can be uninstalled normally. |
+   | **`MyIDM-1.0.0-portable.exe`** | ~113.3 MB | No installation. A single file you can put on a USB stick or in any folder. |
 
    > Do **not** download "Source code (zip)" / "Source code (tar.gz)" — those are for developers. For the application, pick one of the two `.exe` files above.
 
@@ -74,13 +111,14 @@ Keep MyIDM running in the background so the extension can hand downloads over. W
 ## How to use MyIDM
 
 - **Add a download:** click **New Download**, paste a link and press Download. Direct file links download with 8 parallel connections.
-- **YouTube / Facebook / etc.:** paste the page link in **New Download** — MyIDM shows the title, thumbnail, duration and a quality list (Best, 4K, 1440p, 1080p, 720p, …, MP3) with estimated sizes. Pick one and click Download.
+- **YouTube / Facebook / etc.:** paste the page link in **New Download** — MyIDM shows the title, thumbnail, duration and a quality list (Best, 4K, 1440p, 1080p, 720p, …, **Audio only — MP3**) with estimated sizes. Pick one and click Download.
 - **Copy a link:** when you copy a download link, MyIDM shows a small "Link copied → Download" message; click **Download** to add it.
 - **Closing the window keeps downloading.** By default the **X** button hides MyIDM to the system tray (near the clock) and downloads continue. Click the tray icon to reopen it, or right-click it → **Exit** to stop MyIDM completely. You can change this in **Settings → Minimize to system tray on close**.
 - **Start automatically with Windows:** turn on **Settings → Start MyIDM with Windows**. MyIDM then starts quietly in the system tray when you sign in.
 - **Pause / resume / retry:** every download row has pause/resume/retry, open-file, show-in-folder and remove buttons. Paused downloads continue from where they stopped, even after closing and reopening MyIDM.
 - **Speed limit:** **Settings → Speed limit (KB/s)** caps the total speed of all downloads (0 = unlimited).
 - **Queue:** **Settings → Simultaneous downloads** sets how many files download at once (default 3).
+- **Clean download folder:** in-progress data (`.part` files for direct downloads, fragments and `.part` files for media) is stored in `<your download folder>\.myidm-tmp`, a **hidden** folder that Explorer does not show by default. When the download finishes, the finished file is moved into the download folder and the temp folder is removed. If you pause a download, its partial data stays hidden there until you resume or remove it.
 
 ### Troubleshooting
 
@@ -92,6 +130,7 @@ Keep MyIDM running in the background so the extension can hand downloads over. W
 | 1080p / 4K / MP3 options are missing or quality is limited | FFmpeg was not found. Install it (`winget install Gyan.FFmpeg`) or set **Settings → Media → FFmpeg** to `ffmpeg.exe`. |
 | YouTube shows fewer formats | Install Node.js (or Deno) so yt-dlp can use a JavaScript runtime; it is detected automatically. |
 | Nothing seems to happen when I start the portable exe | The first start extracts the app (a few seconds). If it still doesn't open, move the exe to a folder you can write to (not `C:\Program Files`) — portable keeps its `MyIDM-Data` folder next to the exe. |
+| I see a `.myidm-tmp` folder in my download folder | That is MyIDM's hidden workspace for files that are still downloading (paused or active). Explorer hides it by default — you only see it if "Show hidden items" is turned on. It is removed automatically once no download is using it. |
 | Where are my settings stored? | Installed: `%APPDATA%\MyIDM`. Portable: `MyIDM-Data` next to the exe. |
 
 ---
@@ -107,16 +146,16 @@ renderer/                Vanilla HTML/CSS/JS UI (dashboard, settings, modals, to
 src/engine/
   DownloadEngine.js      Task registry, queue/scheduler, ticks (speed/ETA), settings, persistence
   HttpDownload.js        Segmented multi-connection HTTP/HTTPS downloader with pause/resume
-  http.js                Probe, redirects, Range parsing, filename & Content-Disposition helpers
+  http.js                Probe, redirects, Range parsing, filename & hidden-temp helpers
   SpeedLimiter.js        Shared leaky-bucket pacing limiter
   media.js               Media host detection, tool resolution, yt-dlp args, format options
   MediaTask.js           yt-dlp task lifecycle, progress parsing, pause/resume/cancel
 src/server/apiServer.js  Localhost REST API for the browser extension
 extension/               Chrome/Edge Manifest V3 extension (unpacked)
 bin/yt-dlp.exe           Bundled yt-dlp (2026.12.12)
-assets/                  App icon (icon.ico, icon.png)
-scripts/                 Tests (engine, media, e2e), visual smoke test + UI scripts, icon generator, afterPack hook
-docs/                    PROJECT.md (how it works), STATUS.md (what is done / verified)
+assets/                  Generated app icons (icon.ico, icon.png)
+scripts/                 Tests (engine, media, e2e), visual smoke test + UI scripts, icon scripts, afterPack hook
+docs/                    PROJECT.md, STATUS.md, screenshots, brand/ (logo artwork + icon master)
 ```
 
 ### Run from source
@@ -130,19 +169,32 @@ node node_modules/electron/install.js                       # if the Electron bi
 cmd /c "npm start"                                          # launches MyIDM
 ```
 
+### Icons / logo
+
+The app icon, tray icon and browser-extension icons are all generated from `docs/brand/logo-512.png` (a 512×512 transparent-corner master made from the original artwork `docs/brand/logo-source.jpg`):
+
+```powershell
+# only when the artwork changes — needs Electron to decode the JPEG:
+node_modules\electron\dist\electron.exe scripts\prepare-logo.js   # logo-source.jpg -> logo-512.png
+# regenerate assets/icon.png, assets/icon.ico and extension/icons/icon{16,32,48,128}.png:
+node scripts\make-icon.js                                         # or: cmd /c "npm run icon"
+```
+
+The titlebar and empty-state logos in the UI load `assets/icon.png` directly.
+
 ### Tests
 
 ```powershell
-cmd /c "npm run test:engine"     # HTTP engine: 9 tests
+cmd /c "npm run test:engine"     # HTTP engine: 10 tests
 cmd /c "npm run test:media"      # yt-dlp media pipeline: 3 tests (needs internet)
 cmd /c "npm run test:e2e"        # real app + localhost API: CORS, direct download, YouTube 144p + FFmpeg merge (needs internet)
 cmd /c "npm run smoke:ui"        # visual smoke test: starts the app + a local server, saves a screenshot
 ```
 
 Visual smoke-test screenshots can drive the UI with a script too, e.g.:
-`node scripts/smoke-ui.js out.png scripts/smoke-js/media-modal.js` (scripts in `scripts/smoke-js/`: `add-modal.js`, `settings.js`, `settings-toggles.js`, `media-modal.js`, `tools.js`, `launch-toggle.js`).
+`node scripts/smoke-ui.js out.png scripts/smoke-js/media-modal.js` (scripts in `scripts/smoke-js/`: `add-modal.js`, `settings.js`, `settings-toggles.js`, `media-modal.js`, `tools.js`, `launch-toggle.js`, `empty-state.js`).
 
-Engine tests cover: multi-connection download + integrity, pause/resume, restart persistence/resume, redirect + non-Range servers, 404/queue concurrency, speed limit, **resume after the `.part` file was deleted or truncated**, **auto-creating / validating the save folder**, and **concurrent downloads with the same file name**.
+Engine tests cover: multi-connection download + integrity, pause/resume, restart persistence/resume, redirect + non-Range servers, 404/queue concurrency, speed limit, **resume after the `.part` file was deleted or truncated**, **auto-creating / validating the save folder**, **concurrent downloads with the same file name**, and **partial files stored in the hidden `.myidm-tmp` folder (Windows hidden attribute, cleaned up after completion, legacy root `.part` files migrated on resume)**.
 
 ### Build the executables
 
@@ -159,14 +211,14 @@ Size optimizations applied in `package.json` / `scripts/after-pack.js`:
 - The extension is shipped once, via `extraResources` (not duplicated in `app.asar`).
 - `afterPack` removes GPU components the app never loads (`dxcompiler.dll` ~25 MB, `vk_swiftshader.dll`, `vulkan-1.dll`); ANGLE's D3D11 renderer and all core Electron files are kept.
 
-Result: portable exe **127.7 → 112.9 MB**, installer **138.4 → 122.0 MB** (unpacked 380 → 302 MB).
+Result: portable exe **127.7 → 113.3 MB**, installer **138.4 → 122.6 MB** (unpacked 380 → 302.0 MB).
 
 ### Publish a release on GitHub (maintainer)
 
 1. Push the project to GitHub (`.gitignore` already excludes `node_modules/` and `dist/`; the remote is `https://github.com/mohamedmzd0/MDownload-Manager.git` on branch `main`):
    ```powershell
    git add .
-   git commit -m "MyIDM 1.0.0 - review fixes, smaller build, docs"
+   git commit -m "MyIDM 1.0.0 - new logo, README, clean download folder"
    git push origin main
    ```
 2. On the repository page open **Releases → Draft a new release**.
@@ -174,7 +226,7 @@ Result: portable exe **127.7 → 112.9 MB**, installer **138.4 → 122.0 MB** (u
 4. Drag and drop these files from `dist/` into the release (under "Attach binaries"):
    - `MyIDM-Setup-1.0.0.exe`
    - `MyIDM-1.0.0-portable.exe`
-5. Write a short description (what's new, requirements) and click **Publish release**.
+5. Add a short description (you can paste the **Why MyIDM?** list above) and click **Publish release**.
 6. Share this link with your friends: **https://github.com/mohamedmzd0/MDownload-Manager/releases/latest**
 
 > Anyone who downloads the `.exe` can verify it is the file you built by comparing its SHA-256 hash (run `Get-FileHash .\MyIDM-Setup-1.0.0.exe` in PowerShell) with the hash you paste into the release notes.

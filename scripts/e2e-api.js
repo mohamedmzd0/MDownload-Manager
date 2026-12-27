@@ -186,6 +186,13 @@ async function main() {
       assert(done3.status === 'completed', 'resumed download completed: ' + done3.fileName + ' (' + (done3.size / 1048576).toFixed(1) + ' MB)');
     }
 
+    // The download folder must only contain finished files: no hidden temp
+    // folder, no .part/.ytdl fragments left behind.
+    const leftovers = fs.readdirSync(dlDir).filter((f) => f === '.myidm-tmp' || /\.(part|ytdl|tmp|temp)$/i.test(f));
+    assert(leftovers.length === 0, 'download folder has no temp/partial leftovers (found: ' + leftovers.join(', ') + ')');
+    assert(fs.existsSync(f1) && fs.existsSync(f2), 'finished files are saved directly in the download folder');
+    console.log('  PASS download folder contains only finished files');
+
     console.log('\nAll E2E checks passed.');
   } finally {
     try {

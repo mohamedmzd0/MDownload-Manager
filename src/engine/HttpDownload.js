@@ -10,6 +10,9 @@ const {
   sleep,
   sanitizeFilename,
   uniquePath,
+  partPathFor,
+  ensureTmpDir,
+  cleanupTmpDir,
   requestFollowing,
   parseContentRange,
   probe,
@@ -34,7 +37,19 @@ class HttpDownload extends EventEmitter {
     this.dir = meta.dir || ctx.settings.downloadDir;
     this.fileName = meta.fileName || '';
     this.filePath = meta.filePath || '';
-    this.partPath = meta.partPath || (this.filePath ? this.filePath + '.part' : '');
+    // Partial data lives in <dir>/.myidm-tmp/<name>.part (hidden on Windows).
+    // Tasks saved by older versions kept it next to the final file; remember
+    // that path so it can be moved into the hidden folder on resume.
+    this._legacyPartPath = '';
+    const expectedPart = this.filePath ? partPathFor(this.dir, path.basename(this.filePath)) : '';
+    if (!meta.partPath) {
+      this.partPath = expectedPart;
+    } else if (expectedPart && path.resolve(meta.partPath) !== path.resolve(expectedPart)) {
+      this._legacyPartPath = meta.partPath;
+      this.partPath = expectedPart;
+    } else {
+      this.partPath = meta.partPath;
+    }
     this.mime = meta.mime || '';
     this.size = typeof meta.size === 'number' ? meta.size : -1;
     this.downloaded = meta.downloaded || 0;
@@ -126,7 +141,9 @@ class HttpDownload extends EventEmitter {
     await this._closeFd();
     if (deleteFile) {
       if (this.partPath) await fsp.unlink(this.partPath).catch(() => {});
+      if (this._legacyPartPath) await fsp.unlink(this._legacyPartPath).catch(() => {});
       if (this.filePath) await fsp.unlink(this.filePath).catch(() => {});
+      cleanupTmpDir(this.dir);
     }
   }
 
@@ -153,7 +170,7 @@ class HttpDownload extends EventEmitter {
         // Avoid names already claimed by another task that is still probing/starting.
         const filePath = uniquePath(this.dir, name, (candidate) => !!(this.ctx.isReserved && this.ctx.isReserved(candidate)));
         this.filePath = filePath;
-        this.partPath = filePath + '.part';
+        this.partPath = partPathFor(this.dir, path.basename(filePath));
         this.fileName = path.basename(filePath);
         if (this.ctx.reservePath) this.ctx.reservePath(filePath);
         this.probed = true;
@@ -166,6 +183,18 @@ class HttpDownload extends EventEmitter {
       this._notify();
 
       fs.mkdirSync(this.dir, { recursive: true });
+      ensureTmpDir(this.dir);
+      if (this._legacyPartPath) {
+        // Old layout: move the .part into the hidden temp folder so the resume can continue.
+        const old = this._legacyPartPath;
+        this._legacyPartPath = '';
+        try {
+          if (fs.existsSync(old) && !fs.existsSync(this.partPath)) fs.renameSync(old, this.partPath);
+          else if (fs.existsSync(old)) fs.unlinkSync(old);
+        } catch {
+          /* ignore: a fresh download starts if the old file cannot be moved */
+        }
+      }
       const existed = fs.existsSync(this.partPath);
       const fd = await fsp.open(this.partPath, existed ? 'r+' : 'w+');
       this._fd = fd;
@@ -226,6 +255,7 @@ class HttpDownload extends EventEmitter {
       await this._finalize();
     } catch (err) {
       await this._closeFd();
+      cleanupTmpDir(this.dir);
       if (this.removed) return;
       if (token === this._runToken) {
         this.error = (err && err.message) || String(err);
@@ -500,7 +530,11 @@ class HttpDownload extends EventEmitter {
       const dir = path.dirname(target);
       const ext = path.extname(target);
       const base = path.basename(target, ext);
-      const taken = (p) => fs.existsSync(p) || fs.existsSync(p + '.part') || !!(this.ctx.isReserved && this.ctx.isReserved(p));
+      const taken = (p) =>
+        fs.existsSync(p) ||
+        fs.existsSync(p + '.part') ||
+        fs.existsSync(partPathFor(dir, path.basename(p))) ||
+        !!(this.ctx.isReserved && this.ctx.isReserved(p));
       let i = 1;
       while (taken(path.join(dir, `${base} (${i})${ext}`))) i++;
       target = path.join(dir, `${base} (${i})${ext}`);
@@ -521,6 +555,8 @@ class HttpDownload extends EventEmitter {
     this.filePath = target;
     this.fileName = path.basename(target);
     this.partPath = '';
+    this._legacyPartPath = '';
+    cleanupTmpDir(this.dir);
     this.status = 'completed';
     this.completedAt = Date.now();
     this.error = null;

@@ -3,6 +3,7 @@
 const { spawn, execFileSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const { tmpDirFor } = require('./http');
 
 const MEDIA_HOST_PATTERNS = [
   /(^|\.)youtube\.com$/i,
@@ -363,9 +364,13 @@ function buildDownloadArgs(task, tools) {
       ? 'bestvideo*+bestaudio/best'
       : 'best[ext=mp4]/best');
 
-  // Escape '%' so yt-dlp treats the base path literally, then append the ext field.
-  const safeBase = path.join(task.dir, task.baseName).replace(/%/g, '%%');
+  // The output template is relative: yt-dlp resolves it against `home` for the
+  // finished file and keeps fragments / .part / merge intermediates in `temp`
+  // (the hidden <dir>/.myidm-tmp/<task id> folder) while downloading.
+  // Escape '%' so yt-dlp treats the base name literally, then append the ext field.
+  const safeBase = String(task.baseName).replace(/%/g, '%%');
   const template = `${safeBase}.%(ext)s`;
+  const taskTmp = mediaTmpDirFor(task.dir, task.id || 'task');
 
   const args = [
     ...ytDlpBaseArgs(tools),
@@ -387,6 +392,10 @@ function buildDownloadArgs(task, tools) {
     '--progress',
     '--print',
     'after_move:MYIDM_FILE %(filepath)s',
+    '--paths',
+    `home:${task.dir}`,
+    '--paths',
+    `temp:${taskTmp}`,
     '-o',
     template,
     '-f',
@@ -402,10 +411,16 @@ function buildDownloadArgs(task, tools) {
   return args;
 }
 
+/** Hidden working folder for one media task's yt-dlp temp files. */
+function mediaTmpDirFor(dir, taskId) {
+  return path.join(tmpDirFor(dir), String(taskId));
+}
+
 module.exports = {
   isMediaUrl,
   resolveTools,
   fetchMediaInfo,
+  mediaTmpDirFor,
   buildDownloadArgs,
   buildOptions,
   summarizeInfo,

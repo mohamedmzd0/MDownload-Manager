@@ -5,10 +5,61 @@ const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const { URL } = require('url');
+const { spawnSync } = require('child_process');
 
 const DEFAULT_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+
+// In-progress data (HTTP .part files, yt-dlp fragments) is kept in this hidden
+// folder inside the save folder: the same volume (so the final rename is
+// instant) but out of the user's way, and removed when it is empty again.
+const TMP_DIR_NAME = '.myidm-tmp';
+const hiddenTmpDirs = new Set();
+
+function tmpDirFor(dir) {
+  return path.join(dir, TMP_DIR_NAME);
+}
+
+/** Path of an HTTP download's .part file inside the hidden temp folder. */
+function partPathFor(dir, fileName) {
+  return path.join(dir, TMP_DIR_NAME, `${fileName}.part`);
+}
+
+/** Sets the Windows "hidden" attribute so Explorer hides the folder. */
+function hideOnWindows(p) {
+  if (process.platform !== 'win32') return;
+  const key = path.resolve(p).toLowerCase();
+  if (hiddenTmpDirs.has(key)) return;
+  try {
+    spawnSync('attrib', ['+h', p], { windowsHide: true, stdio: 'ignore', timeout: 5000 });
+    hiddenTmpDirs.add(key);
+  } catch {
+    /* hiding is cosmetic — never fail a download because of it */
+  }
+}
+
+/** Creates <dir>/.myidm-tmp (hidden on Windows) and returns its path. */
+function ensureTmpDir(dir) {
+  const tmp = tmpDirFor(dir);
+  try {
+    fs.mkdirSync(tmp, { recursive: true });
+  } catch {
+    return null;
+  }
+  hideOnWindows(tmp);
+  return tmp;
+}
+
+/** Removes the hidden temp folder once it is empty (ignores errors). */
+function cleanupTmpDir(dir) {
+  const tmp = tmpDirFor(dir);
+  try {
+    if (fs.existsSync(tmp) && fs.readdirSync(tmp).length === 0) fs.rmdirSync(tmp);
+  } catch {
+    /* ignore */
+  }
+}
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -70,7 +121,12 @@ function uniquePath(dir, fileName, isTaken = null) {
   const base = fileName.slice(0, fileName.length - ext.length) || 'download';
   let candidate = path.join(dir, fileName);
   let i = 1;
-  while (fs.existsSync(candidate) || fs.existsSync(candidate + '.part') || (isTaken ? isTaken(candidate) : false)) {
+  const inUse = (p) =>
+    fs.existsSync(p) ||
+    fs.existsSync(p + '.part') || // legacy layout: .part next to the file
+    fs.existsSync(partPathFor(dir, path.basename(p))) ||
+    (isTaken ? isTaken(p) : false);
+  while (inUse(candidate)) {
     candidate = path.join(dir, `${base} (${i})${ext}`);
     i++;
   }
@@ -202,6 +258,12 @@ function normalizeHeaders(headers) {
 
 module.exports = {
   DEFAULT_UA,
+  TMP_DIR_NAME,
+  tmpDirFor,
+  partPathFor,
+  hideOnWindows,
+  ensureTmpDir,
+  cleanupTmpDir,
   sleep,
   sanitizeFilename,
   parseContentDisposition,

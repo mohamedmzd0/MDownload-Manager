@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { execFileSync } = require('child_process');
 const { DownloadEngine } = require('../src/engine/DownloadEngine');
 
 const DATA = crypto.randomBytes(8 * 1024 * 1024 + 12345);
@@ -315,6 +316,66 @@ async function main() {
     assert.deepStrictEqual(hashes, [DATA_A_HASH, DATA_B_HASH].sort(), 'both files have intact, distinct content');
     assert.ok(!fs.existsSync(path.join(dir, 'duplicate.bin.part')) && !fs.existsSync(path.join(dir, 'duplicate (1).bin.part')), 'no leftover .part files');
     ok('concurrent same-name downloads are saved as duplicate.bin and duplicate (1).bin without corruption');
+    await engine.shutdown();
+  }
+
+  // ---------------------------------------------------------------- test 10
+  {
+    console.log('Test 10: partial files stay in the hidden temp folder; legacy .part files migrate');
+    const TMP_NAME = '.myidm-tmp';
+    const dir = tmpDir('myidm-t10-');
+    const stateDir = tmpDir('myidm-s10-');
+    const engine = new DownloadEngine({ stateDir, binDir: path.join(__dirname, '..', 'bin'), settings: { downloadDir: dir, connections: 4 } });
+
+    const { task: a } = engine.addUrl(`${base}/file.bin`);
+    await waitFor(engine, a.id, (x) => x.status === 'downloading' && x.downloaded > 300 * 1024, 15000, 'progress before pause');
+    await engine.pause(a.id);
+    const tmpFolder = path.join(dir, TMP_NAME);
+    assert.strictEqual(path.dirname(a.partPath), tmpFolder, '.part is stored in the temp folder: ' + a.partPath);
+    assert.ok(fs.existsSync(a.partPath), '.part exists in the temp folder');
+    assert.deepStrictEqual(fs.readdirSync(dir), [TMP_NAME], 'download folder root only contains the temp folder while paused');
+    if (process.platform === 'win32') {
+      const out = execFileSync('attrib', [tmpFolder], { encoding: 'utf8', windowsHide: true });
+      const flags = out.replace(tmpFolder, '').trim().split(/\s+/);
+      assert.ok(flags.includes('H'), 'temp folder has the Windows hidden attribute: ' + out.trim());
+    }
+    engine.resume(a.id);
+    const done = await waitFor(engine, a.id, (x) => x.status === 'completed' || x.status === 'error', 30000, 'completion with temp folder');
+    assert.strictEqual(done.status, 'completed', done.error || '');
+    assert.strictEqual(sha256File(done.filePath), DATA_HASH, 'hash matches');
+    assert.strictEqual(path.basename(done.filePath), 'test-file.bin');
+    assert.ok(!fs.existsSync(tmpFolder), 'empty temp folder is removed after completion');
+    assert.deepStrictEqual(fs.readdirSync(dir), ['test-file.bin'], 'only the finished file remains in the download folder');
+
+    // Legacy layout (saved by v1.0.0): .part next to the final file, old partPath in state.json.
+    const legacyDir = tmpDir('myidm-t10b-');
+    const legacyState = tmpDir('myidm-s10b-');
+    const e1 = new DownloadEngine({ stateDir: legacyState, binDir: path.join(__dirname, '..', 'bin'), settings: { downloadDir: legacyDir, connections: 4 } });
+    const { task: b } = e1.addUrl(`${base}/file.bin`);
+    await waitFor(e1, b.id, (x) => x.status === 'downloading' && x.downloaded > 300 * 1024, 15000, 'progress before legacy pause');
+    await e1.pause(b.id);
+    await e1.shutdown();
+    const legacyPart = path.join(legacyDir, 'test-file.bin.part');
+    fs.renameSync(b.partPath, legacyPart);
+    fs.rmSync(path.join(legacyDir, TMP_NAME), { recursive: true, force: true });
+    const stateFile = path.join(legacyState, 'state.json');
+    const saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    const savedTask = saved.tasks.find((x) => x.id === b.id);
+    savedTask.partPath = legacyPart;
+    savedTask.status = 'paused';
+    fs.writeFileSync(stateFile, JSON.stringify(saved));
+
+    const e2 = new DownloadEngine({ stateDir: legacyState, binDir: path.join(__dirname, '..', 'bin'), settings: { downloadDir: legacyDir, connections: 4 } });
+    assert.ok(e2.tasks.get(b.id), 'legacy task restored');
+    e2.resume(b.id);
+    const doneB = await waitFor(e2, b.id, (x) => x.status === 'completed' || x.status === 'error', 30000, 'completion after legacy migration');
+    assert.strictEqual(doneB.status, 'completed', doneB.error || '');
+    assert.strictEqual(sha256File(doneB.filePath), DATA_HASH, 'hash matches after legacy .part migration');
+    assert.ok(!fs.existsSync(legacyPart), 'legacy .part was moved out of the download folder');
+    assert.ok(!fs.existsSync(path.join(legacyDir, TMP_NAME)), 'temp folder is removed after completion');
+    assert.deepStrictEqual(fs.readdirSync(legacyDir), ['test-file.bin'], 'only the finished file remains after migration');
+    ok('partial data lives in the hidden .myidm-tmp folder and legacy root .part files migrate on resume');
+    await e2.shutdown();
     await engine.shutdown();
   }
 

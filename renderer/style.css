@@ -110,6 +110,14 @@ select {
   place-items: center;
 }
 
+.brand-logo img {
+  width: 28px;
+  height: 28px;
+  display: block;
+  border-radius: 7px;
+  filter: drop-shadow(0 2px 7px rgba(124, 58, 237, 0.4));
+}
+
 .brand-text {
   display: flex;
   align-items: baseline;
@@ -832,20 +840,19 @@ select {
 }
 
 .empty-icon {
-  width: 64px;
-  height: 64px;
-  border-radius: 20px;
+  width: 72px;
+  height: 72px;
   display: grid;
   place-items: center;
-  color: var(--accent-soft);
-  background: linear-gradient(160deg, rgba(59, 130, 246, 0.2), rgba(34, 211, 238, 0.07));
-  border: 1px solid rgba(59, 130, 246, 0.25);
   margin-bottom: 8px;
 }
 
-.empty-icon .ico {
-  width: 28px;
-  height: 28px;
+.empty-icon img {
+  width: 72px;
+  height: 72px;
+  display: block;
+  border-radius: 16px;
+  filter: drop-shadow(0 10px 24px rgba(124, 58, 237, 0.38));
 }
 
 .empty-title {

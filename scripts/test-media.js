@@ -54,6 +54,17 @@ async function main() {
   console.log('  PASS media info + format options');
 
   console.log('Test 2: yt-dlp download with progress');
+  // The output template is relative and yt-dlp gets separate home/temp folders
+  // so fragments and .part files stay out of the download folder.
+  const probeArgs = media.buildDownloadArgs(
+    { id: 'abc', dir, baseName: 'demo', url: SAMPLE, option: { audioOnly: false, selector: 'best' } },
+    tools
+  );
+  const paths = probeArgs.filter((a, i) => probeArgs[i - 1] === '--paths');
+  assert.ok(paths.includes(`home:${dir}`), 'home path passed to yt-dlp: ' + paths.join(' | '));
+  assert.ok(paths.includes(`temp:${path.join(dir, '.myidm-tmp', 'abc')}`), 'temp path passed to yt-dlp: ' + paths.join(' | '));
+  assert.strictEqual(probeArgs[probeArgs.indexOf('-o') + 1], 'demo.%(ext)s', 'output template is relative to home');
+
   const { task } = engine.addUrl(SAMPLE, { kind: 'media' });
   assert.strictEqual(task.kind, 'media');
   const t = await waitFor(engine, task.id, (x) => x.status === 'completed' || x.status === 'error', 120000, 'media completion');
@@ -62,6 +73,13 @@ async function main() {
   const st = fs.statSync(t.filePath);
   assert.ok(st.size > 1_000_000, 'file has content: ' + st.size);
   assert.ok(t.downloaded === st.size && t.size === st.size, 'size fields updated');
+  assert.strictEqual(path.dirname(t.filePath), dir, 'finished file is saved directly in the download folder');
+  assert.ok(!fs.existsSync(path.join(dir, '.myidm-tmp')), 'hidden temp folder removed after completion');
+  assert.deepStrictEqual(
+    fs.readdirSync(dir).filter((f) => f !== path.basename(t.filePath)),
+    [],
+    'no leftover partial files in the download folder'
+  );
   console.log('  file:', t.filePath, '(', st.size, 'bytes ) format:', t.formatLabel);
   console.log('  PASS yt-dlp download');
 

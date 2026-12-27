@@ -5,8 +5,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { EventEmitter } = require('events');
-const { sanitizeFilename } = require('./http');
-const { fetchMediaInfo, buildDownloadArgs, killTree, augmentError } = require('./media');
+const { sanitizeFilename, TMP_DIR_NAME, ensureTmpDir, cleanupTmpDir } = require('./http');
+const { fetchMediaInfo, buildDownloadArgs, mediaTmpDirFor, killTree, augmentError } = require('./media');
 
 function num(s) {
   if (s === undefined || s === null) return null;
@@ -104,6 +104,8 @@ class MediaTask extends EventEmitter {
         /* ignore */
       }
     }
+    // The per-task temp folder only holds partial yt-dlp data; always discard it.
+    this._cleanupTmp(true);
     if (deleteFile) {
       try {
         if (this.filePath && fs.existsSync(this.filePath)) fs.unlinkSync(this.filePath);
@@ -133,6 +135,23 @@ class MediaTask extends EventEmitter {
       killTree(this._child);
       this._child = null;
     }
+  }
+
+  /** Hidden folder where yt-dlp keeps fragments / .part / merge intermediates for this task. */
+  _tmpDir() {
+    return mediaTmpDirFor(this.dir, this.id);
+  }
+
+  /** Removes this task's temp folder (always when forced, else only if empty) and the hidden parent if empty. */
+  _cleanupTmp(force) {
+    const tmp = this._tmpDir();
+    try {
+      if (force) fs.rmSync(tmp, { recursive: true, force: true });
+      else if (fs.existsSync(tmp) && fs.readdirSync(tmp).length === 0) fs.rmdirSync(tmp);
+    } catch {
+      /* ignore */
+    }
+    cleanupTmpDir(this.dir);
   }
 
   async _run(token) {
@@ -183,6 +202,15 @@ class MediaTask extends EventEmitter {
       this._phaseDownloaded = 0;
       this.phase = 'Starting download…';
       this._notify();
+
+      // Intermediate files go to the hidden <dir>/.myidm-tmp/<task id> folder;
+      // only the finished file is moved into the download folder.
+      ensureTmpDir(this.dir);
+      try {
+        fs.mkdirSync(this._tmpDir(), { recursive: true });
+      } catch {
+        /* yt-dlp reports a clear error if it cannot write there */
+      }
 
       const args = buildDownloadArgs(this, tools);
       let child;
@@ -244,6 +272,7 @@ class MediaTask extends EventEmitter {
       this._notify();
     } finally {
       this._resolveRun = null;
+      if (this.status !== 'downloading') this._cleanupTmp(false);
     }
   }
 
@@ -302,6 +331,7 @@ class MediaTask extends EventEmitter {
       this.eta = -1;
       this.phase = '';
     }
+    if (code === 0) this._cleanupTmp(true);
     this._notify();
   }
 
@@ -345,20 +375,26 @@ class MediaTask extends EventEmitter {
       return;
     }
 
+    // Paths inside the hidden .myidm-tmp workspace are intermediate files, not
+    // the user-visible output: keep filePath pointing at the final location.
+    const isTmpPath = (p) => p.toLowerCase().includes(TMP_DIR_NAME);
     let m = /^\[download\] Destination: (.+)$/.exec(line);
     if (m) {
-      this.filePath = m[1].trim();
+      const p = m[1].trim();
+      if (!isTmpPath(p)) this.filePath = p;
       return;
     }
     m = /^\[Merger\] Merging formats into "(.+)"$/.exec(line);
     if (m) {
-      this.filePath = m[1].replace(/"/g, '');
+      const p = m[1].replace(/"/g, '');
+      if (!isTmpPath(p)) this.filePath = p;
       this.phase = 'Merging video and audio…';
       return;
     }
     m = /^\[ExtractAudio\] Destination: (.+)$/.exec(line);
     if (m) {
-      this.filePath = m[1].trim();
+      const p = m[1].trim();
+      if (!isTmpPath(p)) this.filePath = p;
       this.phase = 'Converting audio to MP3…';
       return;
     }
