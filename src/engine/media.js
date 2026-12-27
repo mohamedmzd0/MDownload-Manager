@@ -31,12 +31,41 @@ const MEDIA_HOST_PATTERNS = [
   /(^|\.)bandcamp\.com$/i,
 ];
 
+// Upper bound of videos expanded from one playlist into individual tasks.
+const MAX_PLAYLIST_ENTRIES = 200;
+
+function safeHost(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./i, '').toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
 function isMediaUrl(url) {
   try {
     const u = new URL(url);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
     const host = u.hostname.replace(/^www\./i, '');
     return MEDIA_HOST_PATTERNS.some((re) => re.test(host));
+  } catch {
+    return false;
+  }
+}
+
+/** True for playlist links (YouTube playlist / watch?list=, SoundCloud sets, generic ?list=). */
+function isPlaylistUrl(url) {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    const host = u.hostname.replace(/^www\./i, '').toLowerCase();
+    if (/(^|\.)(youtube\.com|youtu\.be)$/i.test(host)) {
+      if (u.searchParams.has('list')) return true;
+      if (/^\/playlist\/?$/i.test(u.pathname)) return true;
+      return false;
+    }
+    if (/(^|\.)soundcloud\.com$/i.test(host) && /\/sets\//i.test(u.pathname)) return true;
+    return u.searchParams.has('list');
   } catch {
     return false;
   }
@@ -177,9 +206,13 @@ function augmentError(msg) {
 
 function rawInfo(url, tools, { onChild } = {}) {
   return new Promise((resolve, reject) => {
+    // --flat-playlist lists playlist entries quickly (no per-video probe); for a
+    // single video URL yt-dlp still returns the full format list.
     const args = [
       '-J',
-      '--no-playlist',
+      '--flat-playlist',
+      '--playlist-end',
+      String(MAX_PLAYLIST_ENTRIES),
       '--no-warnings',
       '--no-progress',
       '--socket-timeout',
@@ -324,21 +357,113 @@ function buildOptions(info, tools) {
   return options;
 }
 
+function isPlaylistData(raw) {
+  if (!raw || typeof raw !== 'object') return false;
+  const type = String(raw._type || '');
+  return (type === 'playlist' || type === 'multi_video') && Array.isArray(raw.entries);
+}
+
+function pickThumb(info) {
+  if (!info || typeof info !== 'object') return '';
+  if (typeof info.thumbnail === 'string' && info.thumbnail) return info.thumbnail;
+  if (Array.isArray(info.thumbnails) && info.thumbnails.length) {
+    const last = info.thumbnails[info.thumbnails.length - 1];
+    if (last && last.url) return last.url;
+  }
+  return '';
+}
+
+function normalizeEntry(e, index = 0) {
+  if (!e || typeof e !== 'object') return null;
+  const id = e.id != null ? String(e.id) : '';
+  let url = e.webpage_url || e.url || e.original_url || '';
+  if (url && !/^https?:\/\//i.test(url)) {
+    url = id ? `https://www.youtube.com/watch?v=${encodeURIComponent(id)}` : '';
+  }
+  // Flat playlist entries usually carry a full URL; YouTube only gives the id in some cases.
+  if (!url && id) url = `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`;
+  if (!url || !/^https?:\/\//i.test(url)) return null;
+  const isYt = /(^|\.)(youtube\.com|youtu\.be)$/i.test(safeHost(url));
+  return {
+    id: id || `entry-${index + 1}`,
+    url,
+    title: e.title || e.fulltitle || `Video ${index + 1}`,
+    duration: Number(e.duration) || 0,
+    uploader: e.uploader || e.channel || e.owner || '',
+    thumbnail: pickThumb(e) || (isYt && id ? `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg` : ''),
+  };
+}
+
+/** Quality choices for a whole playlist (entries are flat: no per-video format list). */
+function buildPlaylistOptions(tools) {
+  const hasFf = !!tools.ffmpeg;
+  const options = [
+    {
+      id: 'best',
+      label: 'Best quality (video + audio)',
+      height: null,
+      audioOnly: false,
+      selector: hasFf ? 'bestvideo*+bestaudio/best' : 'best[ext=mp4]/best',
+      size: null,
+    },
+  ];
+  for (const h of [2160, 1440, 1080, 720, 480, 360, 240, 144]) {
+    options.push({
+      id: `h${h}`,
+      label: heightLabel(h),
+      height: h,
+      audioOnly: false,
+      selector: hasFf
+        ? `bestvideo[height<=${h}][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=${h}]+bestaudio/best[height<=${h}]/best`
+        : `best[height<=${h}][ext=mp4]/best[height<=${h}]/best`,
+      size: null,
+    });
+  }
+  options.push({
+    id: 'audio-mp3',
+    label: hasFf ? 'Audio only — MP3' : 'Audio only (M4A / original)',
+    height: null,
+    audioOnly: true,
+    selector: hasFf ? 'bestaudio/best' : 'bestaudio[ext=m4a]/bestaudio/best',
+    size: null,
+  });
+  return options;
+}
+
 function summarizeInfo(raw, tools) {
+  if (isPlaylistData(raw)) {
+    const entries = (raw.entries || []).map((e, i) => normalizeEntry(e, i)).filter(Boolean);
+    const first = entries[0] || null;
+    return {
+      id: raw.id || 'playlist',
+      title: raw.title || raw.playlist_title || 'Playlist',
+      uploader: raw.uploader || raw.channel || raw.playlist_uploader || (first && first.uploader) || '',
+      duration: entries.reduce((sum, e) => sum + (e.duration || 0), 0),
+      thumbnail: pickThumb(raw) || (first && first.thumbnail) || '',
+      webpageUrl: raw.webpage_url || raw.original_url || '',
+      extractor: raw.extractor_key || raw.extractor || '',
+      isLive: false,
+      isPlaylist: true,
+      videoCount: entries.length,
+      totalCount: Math.max(Number(raw.playlist_count) || 0, entries.length),
+      entries,
+      options: entries.length ? buildPlaylistOptions(tools) : [],
+    };
+  }
   let info = raw;
   if (info && Array.isArray(info.entries) && info.entries.length && !info.formats) {
     info = info.entries.find((e) => e && e.formats) || info.entries[0] || {};
   }
-  const thumb = info.thumbnail || (Array.isArray(info.thumbnails) ? info.thumbnails[info.thumbnails.length - 1]?.url : '') || '';
   return {
     id: info.id || 'media',
     title: info.title || info.fulltitle || info.description?.slice(0, 80) || 'Untitled media',
     uploader: info.uploader || info.channel || info.owner || '',
     duration: Number(info.duration) || 0,
-    thumbnail: thumb,
+    thumbnail: pickThumb(info),
     webpageUrl: info.webpage_url || info.original_url || '',
     extractor: info.extractor_key || info.extractor || '',
     isLive: !!info.is_live,
+    isPlaylist: false,
     options: buildOptions(info, tools),
   };
 }
@@ -418,11 +543,16 @@ function mediaTmpDirFor(dir, taskId) {
 
 module.exports = {
   isMediaUrl,
+  isPlaylistUrl,
+  isPlaylistData,
+  MAX_PLAYLIST_ENTRIES,
   resolveTools,
   fetchMediaInfo,
   mediaTmpDirFor,
   buildDownloadArgs,
   buildOptions,
+  buildPlaylistOptions,
+  normalizeEntry,
   summarizeInfo,
   killTree,
   cleanYtError,

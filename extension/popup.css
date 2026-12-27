@@ -320,3 +320,13 @@ footer {
   margin: 0;
   cursor: pointer;
 }
+
+[dir='rtl'] .status {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+[dir='rtl'] .url {
+  direction: ltr;
+  text-align: right;
+}

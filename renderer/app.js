@@ -4,6 +4,7 @@
 
 const $ = (id) => document.getElementById(id);
 const api = window.myidm;
+const { t, setLang, applyStatic } = window.MyIDMI18n;
 
 const state = {
   snap: null,
@@ -14,46 +15,22 @@ const state = {
   rows: new Map(),
   itemsById: new Map(),
   confirmResolver: null,
+  language: 'en',
 };
 
 const els = {};
-const VIEW_TITLES = {
-  all: 'All Downloads',
-  downloading: 'Downloading',
-  queued: 'Queued & Paused',
-  completed: 'Completed',
-  failed: 'Failed Downloads',
-  media: 'Media Downloads',
-  settings: 'Settings',
-};
 
-const EMPTY_COPY = {
-  all: {
-    title: 'No downloads yet',
-    text: 'Click New Download and paste a link — or just copy a link and MyIDM will offer to download it.',
-  },
-  downloading: {
-    title: 'Nothing downloading',
-    text: 'Start a new download and it will appear here with live speed and progress.',
-  },
-  queued: {
-    title: 'Nothing queued or paused',
-    text: 'Downloads waiting for a free slot, or paused by you, will appear here.',
-  },
-  completed: {
-    title: 'No completed downloads yet',
-    text: 'Finished downloads are kept here until you clear them.',
-  },
-  failed: {
-    title: 'No failed downloads',
-    text: 'Downloads that fail (network errors, 404, …) show up here so you can retry them.',
-  },
-  media: {
-    title: 'No media downloads yet',
-    text: 'Paste a YouTube, Facebook, Instagram, TikTok, X or Vimeo link in New Download to pick a quality and download it.',
-  },
-  searching: { title: 'No matches', text: 'No downloads match your search.' },
-};
+function videoCountLabel(n) {
+  return n === 1 ? t('media.videoCountOne') : t('media.videoCountMany', { n });
+}
+
+function moreVideosLabel(n) {
+  return n === 1 ? t('media.moreOne') : t('media.moreMany', { n });
+}
+
+function countPhrase(added, count) {
+  return added < count ? t('media.countOfVideos', { a: added, b: count }) : t('media.countVideos', { n: count });
+}
 
 // ---------------------------------------------------------------- formatting
 
@@ -72,14 +49,14 @@ function formatBytes(n) {
 
 function formatSpeed(n) {
   if (!n || n <= 0) return '—';
-  return `${formatBytes(n)}/s`;
+  return `${formatBytes(n)}${t('unit.perSecond')}`;
 }
 
 function formatEta(sec) {
   if (sec === null || sec === undefined || !Number.isFinite(sec) || sec < 0) return '—';
-  if (sec < 60) return `${Math.round(sec)}s`;
-  if (sec < 3600) return `${Math.floor(sec / 60)}m ${Math.round(sec % 60)}s`;
-  return `${Math.floor(sec / 3600)}h ${Math.floor((sec % 3600) / 60)}m`;
+  if (sec < 60) return t('eta.seconds', { n: Math.round(sec) });
+  if (sec < 3600) return t('eta.minutes', { m: Math.floor(sec / 60), s: Math.round(sec % 60) });
+  return t('eta.hours', { h: Math.floor(sec / 3600), m: Math.floor((sec % 3600) / 60) });
 }
 
 function formatDuration(sec) {
@@ -94,7 +71,12 @@ function formatDuration(sec) {
 function formatDate(ts) {
   if (!ts) return '';
   try {
-    return new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return new Date(ts).toLocaleString(state.language === 'ar' ? 'ar' : 'en', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   } catch {
     return '';
   }
@@ -156,7 +138,7 @@ function toast(message, type = 'info', opts = {}) {
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'toast-close';
-  close.title = 'Dismiss';
+  close.title = t('common.dismiss');
   close.innerHTML = '<svg class="ico"><use href="#i-x"/></svg>';
   close.addEventListener('click', () => el.remove());
   actions.appendChild(close);
@@ -178,7 +160,7 @@ function showConfirm({ title, message, buttons }) {
   return new Promise((resolve) => {
     if (state.confirmResolver) state.confirmResolver(null);
     state.confirmResolver = resolve;
-    $('confirm-title').textContent = title || 'Are you sure?';
+    $('confirm-title').textContent = title || t('common.areYouSure');
     $('confirm-message').textContent = message || '';
     const box = $('confirm-buttons');
     box.innerHTML = '';
@@ -203,11 +185,29 @@ function closeConfirm(value) {
 
 // --------------------------------------------------------------- snapshot/UI
 
+function applyLanguage(lang, rerender = true) {
+  const next = window.MyIDMI18n.normalize(lang);
+  const changed = state.language !== next;
+  state.language = next;
+  setLang(next);
+  applyStatic();
+  if (changed && rerender && state.snap) {
+    for (const [, refs] of state.rows) refs.el.remove();
+    state.rows.clear();
+    els.rows.innerHTML = '';
+    updateCounts(state.snap);
+    updateHeaderStats(state.snap);
+    setView(state.view);
+    if (state.view === 'settings') syncSettingsInputsFromState();
+  }
+}
+
 function applySnapshot(snap) {
   if (!snap) return;
   state.snap = snap;
   state.settings = snap.settings;
   state.app = snap.app;
+  applyLanguage((snap.settings && snap.settings.language) || 'en');
   state.itemsById = new Map(snap.items.map((i) => [i.id, i]));
   updateCounts(snap);
   updateHeaderStats(snap);
@@ -244,12 +244,12 @@ function updateHeaderStats(snap) {
   const dot = $('foot-dot');
   if (dot) dot.classList.toggle('live', snap.activeCount > 0);
   const parts = [];
-  if (snap.activeCount > 0) parts.push(`${snap.activeCount} active`);
-  if (snap.queueCount > 0) parts.push(`${snap.queueCount} queued`);
-  $('active-info').textContent = parts.length ? parts.join(' • ') : 'No active downloads';
+  if (snap.activeCount > 0) parts.push(t('header.active', { n: snap.activeCount }));
+  if (snap.queueCount > 0) parts.push(t('header.queued', { n: snap.queueCount }));
+  $('active-info').textContent = parts.length ? parts.join(' • ') : t('header.noActive');
   const app = snap.app;
   if (app) {
-    $('api-hint').textContent = app.apiRunning ? `Browser API: 127.0.0.1:${app.port}` : 'Browser API: offline';
+    $('api-hint').textContent = app.apiRunning ? t('header.api', { port: app.port }) : t('header.apiOffline');
   }
 }
 
@@ -288,9 +288,9 @@ function renderList() {
   if (!items.length) {
     empty.classList.remove('hidden');
     els.rows.classList.add('hidden');
-    const copy = q ? EMPTY_COPY.searching : EMPTY_COPY[state.view] || EMPTY_COPY.all;
-    els.emptyTitle.textContent = copy.title;
-    els.emptyText.textContent = copy.text;
+    const copyKey = q ? 'searching' : state.view in { all: 1, downloading: 1, queued: 1, completed: 1, failed: 1, media: 1 } ? state.view : 'all';
+    els.emptyTitle.textContent = t(`empty.${copyKey}.title`);
+    els.emptyText.textContent = t(`empty.${copyKey}.text`);
     els.emptyAdd.classList.toggle('hidden', !!q);
   } else {
     empty.classList.add('hidden');
@@ -375,24 +375,37 @@ function createRow(item) {
   };
 }
 
+function translatePhase(phase) {
+  const p = String(phase || '');
+  if (!p) return '';
+  const map = {
+    'Starting download…': 'row.phase.starting',
+    'Downloading…': 'row.phase.downloading',
+    'Merging video and audio…': 'row.phase.merging',
+    'Converting audio to MP3…': 'row.phase.converting',
+    'Processing…': 'row.phase.processing',
+  };
+  return map[p] ? t(map[p]) : p;
+}
+
 function actionsFor(item) {
   const a = [];
   if (item.status === 'downloading' || item.status === 'probing') {
-    a.push({ act: 'pause', icon: 'i-pause', title: 'Pause', cls: '' });
-    a.push({ act: 'remove', icon: 'i-trash', title: 'Remove', cls: 'danger' });
+    a.push({ act: 'pause', icon: 'i-pause', title: t('act.pause'), cls: '' });
+    a.push({ act: 'remove', icon: 'i-trash', title: t('act.remove'), cls: 'danger' });
   } else if (item.status === 'queued') {
-    a.push({ act: 'pause', icon: 'i-pause', title: 'Pause', cls: '' });
-    a.push({ act: 'remove', icon: 'i-trash', title: 'Remove', cls: 'danger' });
+    a.push({ act: 'pause', icon: 'i-pause', title: t('act.pause'), cls: '' });
+    a.push({ act: 'remove', icon: 'i-trash', title: t('act.remove'), cls: 'danger' });
   } else if (item.status === 'paused') {
-    a.push({ act: 'resume', icon: 'i-play', title: 'Resume', cls: 'success' });
-    a.push({ act: 'remove', icon: 'i-trash', title: 'Remove', cls: 'danger' });
+    a.push({ act: 'resume', icon: 'i-play', title: t('act.resume'), cls: 'success' });
+    a.push({ act: 'remove', icon: 'i-trash', title: t('act.remove'), cls: 'danger' });
   } else if (item.status === 'error') {
-    a.push({ act: 'resume', icon: 'i-retry', title: 'Retry', cls: 'success' });
-    a.push({ act: 'remove', icon: 'i-trash', title: 'Remove', cls: 'danger' });
+    a.push({ act: 'resume', icon: 'i-retry', title: t('act.retry'), cls: 'success' });
+    a.push({ act: 'remove', icon: 'i-trash', title: t('act.remove'), cls: 'danger' });
   } else if (item.status === 'completed') {
-    a.push({ act: 'open', icon: 'i-open', title: 'Open file', cls: 'success' });
-    a.push({ act: 'folder', icon: 'i-folder', title: 'Show in folder', cls: '' });
-    a.push({ act: 'remove', icon: 'i-trash', title: 'Remove', cls: 'danger' });
+    a.push({ act: 'open', icon: 'i-open', title: t('act.open'), cls: 'success' });
+    a.push({ act: 'folder', icon: 'i-folder', title: t('act.folder'), cls: '' });
+    a.push({ act: 'remove', icon: 'i-trash', title: t('act.remove'), cls: 'danger' });
   }
   return a;
 }
@@ -411,7 +424,7 @@ function updateRow(refs, item) {
   }
 
   const host = hostOf(item.url);
-  refs.name.textContent = item.fileName || 'Analyzing…';
+  refs.name.textContent = item.fileName || t('common.analyzing');
   refs.name.title = item.filePath || item.url;
 
   let subText = '';
@@ -419,20 +432,24 @@ function updateRow(refs, item) {
     const bits = [];
     if (item.uploader) bits.push(item.uploader);
     if (item.formatLabel) bits.push(item.formatLabel);
-    if (status === 'probing') bits.push('fetching media info…');
-    else if (status === 'downloading' && item.phase && item.phase !== 'Downloading…') bits.push(item.phase);
+    if (status === 'probing') bits.push(t('row.fetchingInfo'));
+    else if (status === 'downloading' && item.phase && item.phase !== 'Downloading…') bits.push(translatePhase(item.phase));
     else if (status === 'completed' && item.completedAt) bits.push(formatDate(item.completedAt));
     else if (status !== 'completed') bits.push(host);
     subText = bits.filter(Boolean).join(' • ');
   } else {
     const bits = [host];
-    if (status === 'probing') bits.push('analyzing link…');
+    if (status === 'probing') bits.push(t('row.analyzingLink'));
     else if (status === 'downloading') {
-      bits.push(item.connections > 1 ? `${Math.max(1, item.activeConnections)}/${item.connections} connections` : 'single stream');
+      bits.push(
+        item.connections > 1
+          ? t('row.connections', { a: Math.max(1, item.activeConnections), b: item.connections })
+          : t('row.singleStream')
+      );
     } else if (status === 'queued') {
-      if (item.queuePos) bits.push(`queue #${item.queuePos}`);
+      if (item.queuePos) bits.push(t('row.queuePos', { n: item.queuePos }));
     } else if (status === 'paused') {
-      bits.push(item.resumable ? 'resumable' : 'will restart on resume');
+      bits.push(item.resumable ? t('row.resumable') : t('row.restartOnResume'));
     } else if (status === 'completed' && item.completedAt) {
       bits.push(formatDate(item.completedAt));
     }
@@ -448,10 +465,10 @@ function updateRow(refs, item) {
     refs.sizeSub.textContent = '';
   } else if (sizeKnown) {
     refs.sizeMain.textContent = formatBytes(item.size);
-    refs.sizeSub.textContent = item.downloaded > 0 ? `${formatBytes(item.downloaded)} done` : '';
+    refs.sizeSub.textContent = item.downloaded > 0 ? t('row.doneSize', { size: formatBytes(item.downloaded) }) : '';
   } else {
     refs.sizeMain.textContent = item.downloaded > 0 ? formatBytes(item.downloaded) : '—';
-    refs.sizeSub.textContent = status === 'downloading' || status === 'probing' ? 'unknown size' : '';
+    refs.sizeSub.textContent = status === 'downloading' || status === 'probing' ? t('common.unknownSize') : '';
   }
 
   // progress
@@ -465,22 +482,25 @@ function updateRow(refs, item) {
   let statusText = '';
   let pctText = '';
   if (status === 'downloading') {
-    statusText = item.kind === 'media' ? item.phase || 'Downloading…' : 'Downloading';
+    statusText =
+      item.kind === 'media'
+        ? translatePhase(item.phase) || t('row.phase.downloading')
+        : t('row.downloading');
     pctText = sizeKnown ? `${pctVal.toFixed(pctVal >= 10 ? 0 : 1)}%` : '…';
   } else if (status === 'probing') {
-    statusText = item.kind === 'media' ? 'Fetching media info…' : 'Analyzing link…';
+    statusText = item.kind === 'media' ? t('row.fetchingInfoTitle') : t('row.analyzingLinkTitle');
     pctText = '…';
   } else if (status === 'queued') {
-    statusText = item.queuePos ? `Queued #${item.queuePos}` : 'Queued';
+    statusText = item.queuePos ? t('row.queuedN', { n: item.queuePos }) : t('row.queued');
     pctText = sizeKnown ? `${pctVal.toFixed(0)}%` : '—';
   } else if (status === 'paused') {
-    statusText = 'Paused';
+    statusText = t('row.paused');
     pctText = sizeKnown ? `${pctVal.toFixed(pctVal >= 10 ? 0 : 1)}%` : '—';
   } else if (status === 'completed') {
-    statusText = 'Completed';
+    statusText = t('row.completed');
     pctText = '100%';
   } else if (status === 'error') {
-    statusText = item.error || 'Failed';
+    statusText = item.error || t('row.failed');
     pctText = sizeKnown ? `${pctVal.toFixed(0)}%` : '—';
   }
   refs.status.textContent = statusText;
@@ -495,7 +515,7 @@ function updateRow(refs, item) {
   } else {
     refs.speed.textContent = '—';
     refs.speed.classList.add('idle');
-    refs.eta.textContent = status === 'completed' ? 'Done' : '—';
+    refs.eta.textContent = status === 'completed' ? t('common.done') : '—';
   }
 
   // actions
@@ -529,7 +549,7 @@ async function handleRowAction(act, item) {
       if (err) toast(err, 'error');
     } else if (act === 'folder') {
       const ok = await api.showInFolder(item.filePath);
-      if (!ok) toast('The file or folder no longer exists.', 'error');
+      if (!ok) toast(t('toast.fileMissing'), 'error');
     } else if (act === 'remove') {
       await confirmRemove(item);
     }
@@ -542,29 +562,29 @@ async function confirmRemove(item) {
   const name = item.fileName || item.url;
   if (item.status === 'completed') {
     const val = await showConfirm({
-      title: 'Remove completed download?',
-      message: `“${name}” is saved at:\n${item.filePath || item.dir}\n\nYou can remove it from the list only, or also delete the file from disk.`,
+      title: t('confirm.removeCompletedTitle'),
+      message: t('confirm.removeCompletedMessage', { name, path: item.filePath || item.dir }),
       buttons: [
-        { label: 'Cancel', value: null, cls: 'btn-ghost' },
-        { label: 'Remove from list', value: 'list', cls: 'btn-ghost' },
-        { label: 'Delete file', value: 'file', cls: 'btn-danger' },
+        { label: t('common.cancel'), value: null, cls: 'btn-ghost' },
+        { label: t('btn.removeFromList'), value: 'list', cls: 'btn-ghost' },
+        { label: t('btn.deleteFile'), value: 'file', cls: 'btn-danger' },
       ],
     });
     if (!val) return;
     await api.remove(item.id, val === 'file');
-    if (val === 'file') toast(`Deleted “${name}”`, 'success');
+    if (val === 'file') toast(t('toast.deleted', { name }), 'success');
   } else {
     const val = await showConfirm({
-      title: 'Remove download?',
-      message: `Stop and remove “${name}”? Any partially downloaded data will be deleted.`,
+      title: t('confirm.removeItemTitle'),
+      message: t('confirm.removeItemMessage', { name }),
       buttons: [
-        { label: 'Cancel', value: null, cls: 'btn-ghost' },
-        { label: 'Remove', value: 'remove', cls: 'btn-danger' },
+        { label: t('common.cancel'), value: null, cls: 'btn-ghost' },
+        { label: t('btn.remove'), value: 'remove', cls: 'btn-danger' },
       ],
     });
     if (val !== 'remove') return;
     await api.remove(item.id, true);
-    toast('Download removed', 'info', { timeout: 2000 });
+    toast(t('toast.downloadRemoved'), 'info', { timeout: 2000 });
   }
 }
 
@@ -573,7 +593,7 @@ async function confirmRemove(item) {
 function setView(view) {
   state.view = view;
   document.querySelectorAll('.nav-item[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
-  $('view-title').textContent = VIEW_TITLES[view] || 'Downloads';
+  $('view-title').textContent = t(`view.${view}`) === `view.${view}` ? t('view.fallback') : t(`view.${view}`);
   const isSettings = view === 'settings';
   $('downloads-view').classList.toggle('hidden', isSettings);
   $('settings-view').classList.toggle('hidden', !isSettings);
@@ -617,15 +637,15 @@ async function submitAddForm(e) {
   e.preventDefault();
   els.addError.classList.add('hidden');
   const url = els.addUrl.value.trim();
-  if (!url) return showAddError('Please paste a link to download.');
+  if (!url) return showAddError(t('add.err.empty'));
   let parsed;
   try {
     parsed = new URL(url);
   } catch {
-    return showAddError('That does not look like a valid link. It must start with http:// or https://');
+    return showAddError(t('add.err.invalid'));
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return showAddError('Only http:// and https:// links are supported.');
+    return showAddError(t('add.err.protocol'));
   }
   const dir = els.addDir.value.trim() || (state.settings && state.settings.downloadDir);
   const isMedia = await api.isMediaUrl(url).catch(() => false);
@@ -647,7 +667,12 @@ async function submitAddForm(e) {
   try {
     const res = await api.addDownload({ url, opts });
     closeAddModal();
-    toast(res.existing ? 'That link is already in your download list.' : `Added “${res.fileName || hostOf(url)}” to downloads`, res.existing ? 'info' : 'success');
+    toast(
+      res.existing
+        ? t('toast.linkExists')
+        : t('toast.linkAdded', { name: res.fileName || hostOf(url) }),
+      res.existing ? 'info' : 'success'
+    );
     if (state.view === 'settings' || state.view === 'completed' || state.view === 'failed') setView('all');
   } catch (err) {
     showAddError(err.message || String(err));
@@ -672,9 +697,7 @@ function openMediaModal(url, dir) {
   els.mediaDir.value = media.dir;
   els.modalMedia.classList.remove('hidden');
   const offline = state.app && state.app.tools && !state.app.tools.ffmpegOk;
-  els.mediaNote.textContent = offline
-    ? 'FFmpeg was not found on this PC, so video + audio cannot be merged; downloads will use single-file formats. You can set the FFmpeg path in Settings.'
-    : 'Video and audio are merged automatically into MP4 with FFmpeg. Pause / resume works for media downloads too.';
+  els.mediaNote.textContent = offline ? t('media.note.ffmpeg') : t('media.note.ready');
 
   api
     .mediaInfo(url)
@@ -706,14 +729,64 @@ function renderMediaBody(info) {
     els.mediaThumb.removeAttribute('src');
   }
 
-  els.mediaTitle.textContent = info.title || 'Untitled media';
+  els.mediaTitle.textContent = info.title || t('media.untitled');
   const meta = [];
-  if (info.uploader) meta.push(info.uploader);
-  if (info.duration) meta.push(formatDuration(info.duration));
+  if (info.isPlaylist) {
+    meta.push(t('media.playlist'));
+    const count = info.videoCount || (info.entries ? info.entries.length : 0);
+    meta.push(videoCountLabel(count));
+    if (info.totalCount > count) meta.push(t('media.total', { n: info.totalCount }));
+    if (info.duration) meta.push(t('media.totalDuration', { dur: formatDuration(info.duration) }));
+  } else {
+    if (info.uploader) meta.push(info.uploader);
+    if (info.duration) meta.push(formatDuration(info.duration));
+  }
   if (info.extractor) meta.push(info.extractor);
-  if (info.isLive) meta.push('LIVE');
+  if (info.isLive) meta.push(t('media.live'));
   els.mediaMeta.textContent = meta.join(' • ');
   els.mediaUrl.textContent = info.webpageUrl || media.url;
+
+  const pl = els.mediaPlaylist;
+  if (pl) {
+    pl.innerHTML = '';
+    if (info.isPlaylist && Array.isArray(info.entries) && info.entries.length) {
+      const preview = info.entries.slice(0, 5);
+      preview.forEach((entry, i) => {
+        const row = document.createElement('div');
+        row.className = 'media-playlist-item';
+        const num = document.createElement('span');
+        num.className = 'media-playlist-num';
+        num.textContent = String(i + 1);
+        const name = document.createElement('span');
+        name.className = 'media-playlist-name';
+        name.textContent = entry.title || t('media.videoN', { n: i + 1 });
+        name.title = name.textContent;
+        const dur = document.createElement('span');
+        dur.className = 'media-playlist-dur';
+        dur.textContent = entry.duration ? formatDuration(entry.duration) : '';
+        row.append(num, name, dur);
+        pl.appendChild(row);
+      });
+      const total = Math.max(info.totalCount || 0, info.entries.length);
+      const remaining = total - preview.length;
+      if (remaining > 0) {
+        const more = document.createElement('div');
+        more.className = 'media-playlist-more';
+        more.textContent = moreVideosLabel(remaining);
+        pl.appendChild(more);
+      }
+      pl.classList.remove('hidden');
+      els.mediaNote.textContent = t('media.playlist.note', { title: info.title });
+    } else {
+      pl.classList.add('hidden');
+    }
+  }
+
+  const submitLabel = els.mediaSubmit.querySelector('span');
+  if (submitLabel) {
+    const count = info.videoCount || (info.entries ? info.entries.length : 0);
+    submitLabel.textContent = info.isPlaylist ? t('media.downloadAll', { n: count }) : t('common.download');
+  }
 
   els.mediaQuality.innerHTML = '';
   (info.options || []).forEach((o, i) => {
@@ -741,7 +814,29 @@ async function submitMediaDownload() {
   try {
     const res = await api.addMedia({ url: media.url, info, option, dir });
     closeMediaModal();
-    toast(res.existing ? 'That media is already in your download list.' : `Downloading “${info.title}” — ${option.label}`, 'success');
+    if (res && res.playlist) {
+      const count = res.count || info.videoCount || 0;
+      const added = typeof res.addedCount === 'number' ? res.addedCount : Math.max(0, count - (res.existingCount || 0));
+      if (res.existing) {
+        toast(t('media.playlistExists'), 'info');
+      } else {
+        toast(
+          t('media.playlistQueued', {
+            which: countPhrase(added, count),
+            title: info.title,
+            label: option.label,
+          }),
+          'success'
+        );
+      }
+    } else {
+      toast(
+        res.existing
+          ? t('media.mediaExists')
+          : t('media.downloadingToast', { title: info.title, label: option.label }),
+        'success'
+      );
+    }
     if (state.view === 'settings' || state.view === 'completed' || state.view === 'failed') setView('all');
   } catch (err) {
     els.mediaError.textContent = err.message || String(err);
@@ -769,8 +864,10 @@ function populateSettingsForm() {
   setVal('set-port', s.port);
   setVal('set-cookies', s.mediaCookiesBrowser || '');
   setVal('set-ffmpeg', s.ffmpegPath || '');
+  setVal('set-language', s.language || 'en');
   $('set-auto-start').checked = !!s.autoStart;
   $('set-clipboard').checked = s.clipboardWatch !== false;
+  $('set-notify-start').checked = s.notifyOnStart !== false;
   $('set-notify').checked = s.notifyOnComplete !== false;
   $('set-tray').checked = s.minimizeToTray !== false;
   $('set-launch').checked = !!s.launchAtLogin;
@@ -792,37 +889,37 @@ function updateSettingsDynamic() {
   dot.classList.toggle('ok', !!app.apiRunning);
   dot.classList.toggle('bad', !app.apiRunning);
   $('int-status').textContent = app.apiRunning
-    ? `Local API running on http://127.0.0.1:${app.port}`
-    : 'Local API is not running — browser integration is unavailable.';
+    ? t('api.running', { port: app.port })
+    : t('api.notRunning');
   setVal('int-ext-path', app.extensionDir);
   $('int-ext-path').value = app.extensionDir || '';
 
   const tools = app.tools || {};
   const yt = $('tool-ytdlp');
   if (tools.ytdlpExists) {
-    yt.textContent = `${tools.ytdlpBundled ? 'Bundled' : 'System'} • ${tools.ytdlpVersion || 'ready'}`;
+    yt.textContent = `${tools.ytdlpBundled ? t('tool.bundled') : t('tool.system')} • ${tools.ytdlpVersion || t('tool.ready')}`;
     yt.className = 'ok';
   } else {
-    yt.textContent = 'yt-dlp not found';
+    yt.textContent = t('tool.ytdlpMissing');
     yt.className = 'bad';
   }
   const ff = $('tool-ffmpeg');
   if (tools.ffmpegOk) {
-    ff.textContent = `Found • ${tools.ffmpeg}`;
+    ff.textContent = t('tool.ffmpegFound', { path: tools.ffmpeg });
     ff.className = 'ok';
   } else {
-    ff.textContent = 'Not found — merging & MP3 disabled';
+    ff.textContent = t('tool.ffmpegMissing');
     ff.className = 'bad';
   }
   const rt = $('tool-runtime');
   if (tools.deno) {
-    rt.textContent = 'Deno (bundled)';
+    rt.textContent = t('tool.deno');
     rt.className = 'ok';
   } else if (tools.node) {
-    rt.textContent = 'Node.js (system)';
+    rt.textContent = t('tool.node');
     rt.className = 'ok';
   } else {
-    rt.textContent = 'None — some YouTube formats may be limited';
+    rt.textContent = t('tool.runtimeMissing');
     rt.className = 'bad';
   }
   $('about-version').textContent = `${app.name} v${app.version}`;
@@ -833,7 +930,7 @@ function updateSettingsDynamic() {
 async function testApiConnection() {
   const res = $('api-test-result');
   const port = (state.app && state.app.port) || (state.settings && state.settings.port) || 51234;
-  res.textContent = 'Testing…';
+  res.textContent = t('api.test.testing');
   res.style.color = '';
   try {
     const ctrl = new AbortController();
@@ -842,14 +939,14 @@ async function testApiConnection() {
     clearTimeout(timer);
     const data = await r.json();
     if (data && data.ok && data.app === 'MyIDM') {
-      res.textContent = `✓ Connected — MyIDM API v${data.version} responded on port ${data.port}`;
+      res.textContent = t('api.test.ok', { version: data.version, port: data.port });
       res.style.color = '#86efac';
     } else {
-      res.textContent = 'Unexpected response from the API';
+      res.textContent = t('api.test.unexpected');
       res.style.color = '#fca5a5';
     }
   } catch {
-    res.textContent = '✗ No response. Is MyIDM running? Try restarting it.';
+    res.textContent = t('api.test.fail');
     res.style.color = '#fca5a5';
   }
 }
@@ -869,10 +966,15 @@ async function startLinkFlow(url) {
   }
   try {
     const res = await api.addDownload({ url, opts: {} });
-    toast(res.existing ? 'That link is already in your download list.' : `Added “${res.fileName || hostOf(url)}” to downloads`, res.existing ? 'info' : 'success');
+    toast(
+      res.existing
+        ? t('toast.linkExists')
+        : t('toast.linkAdded', { name: res.fileName || hostOf(url) }),
+      res.existing ? 'info' : 'success'
+    );
     if (!['all', 'downloading', 'queued'].includes(state.view)) setView('all');
   } catch (err) {
-    toast('Could not add link: ' + (err.message || err), 'error');
+    toast(t('toast.couldNotAdd', { msg: err.message || err }), 'error');
   }
 }
 
@@ -896,22 +998,25 @@ function bindEvents() {
   $('btn-clear').addEventListener('click', async () => {
     const completed = (state.snap ? state.snap.items : []).filter((i) => i.status === 'completed');
     if (!completed.length) {
-      toast('There are no completed downloads to clear.', 'info', { timeout: 2200 });
+      toast(t('clear.none'), 'info', { timeout: 2200 });
       return;
     }
     const val = await showConfirm({
-      title: 'Clear completed downloads?',
-      message: `Remove ${completed.length} completed download${completed.length > 1 ? 's' : ''} from the list?\n\n“Clear list” keeps the downloaded files on your computer. “Clear list + delete files” also deletes them from disk.`,
+      title: t('clear.title'),
+      message:
+        completed.length === 1
+          ? t('clear.messageOne')
+          : t('clear.messageMany', { n: completed.length }),
       buttons: [
-        { label: 'Cancel', value: null, cls: 'btn-ghost' },
-        { label: 'Clear list', value: 'list', cls: 'btn-ghost' },
-        { label: 'Clear list + delete files', value: 'files', cls: 'btn-danger' },
+        { label: t('common.cancel'), value: null, cls: 'btn-ghost' },
+        { label: t('clear.list'), value: 'list', cls: 'btn-ghost' },
+        { label: t('clear.listAndFiles'), value: 'files', cls: 'btn-danger' },
       ],
     });
     if (!val) return;
     try {
       await api.clearCompleted(val === 'files');
-      toast(val === 'files' ? 'Completed downloads and their files were deleted.' : 'Completed downloads were cleared from the list.', 'success');
+      toast(val === 'files' ? t('clear.doneFiles') : t('clear.doneList'), 'success');
     } catch (err) {
       toast(err.message || String(err), 'error');
     }
@@ -989,10 +1094,11 @@ function bindEvents() {
       try {
         const next = await api.setSettings({ [key]: value });
         state.settings = next;
-        toast('Settings saved', 'success', { timeout: 1500 });
+        if (key === 'language') applyLanguage(next.language);
+        toast(t('toast.settingsSaved'), 'success', { timeout: 1500 });
         populateSettingsForm();
       } catch (err) {
-        toast('Could not save setting: ' + (err.message || err), 'error');
+        toast(t('toast.settingFailed', { msg: err.message || err }), 'error');
       }
     });
   });
@@ -1003,7 +1109,7 @@ function bindEvents() {
     try {
       state.settings = await api.setSettings({ downloadDir: dir });
       populateSettingsForm();
-      toast('Download folder updated', 'success', { timeout: 1800 });
+      toast(t('toast.folderUpdated'), 'success', { timeout: 1800 });
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -1014,13 +1120,13 @@ function bindEvents() {
     if (err) toast(err, 'error');
   });
   $('set-ffmpeg-browse').addEventListener('click', async () => {
-    const file = await api.chooseFile([{ name: 'Executable', extensions: ['exe'] }]).catch(() => null);
+    const file = await api.chooseFile([{ name: t('tool.executable'), extensions: ['exe'] }]).catch(() => null);
     if (!file) return;
     try {
       state.settings = await api.setSettings({ ffmpegPath: file });
       populateSettingsForm();
       updateSettingsDynamic();
-      toast('FFmpeg path updated', 'success', { timeout: 1800 });
+      toast(t('toast.ffmpegUpdated'), 'success', { timeout: 1800 });
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -1032,7 +1138,7 @@ function bindEvents() {
   $('btn-copy-ext').addEventListener('click', async () => {
     const path = (state.app && state.app.extensionDir) || '';
     await api.copyText(path).catch(() => {});
-    toast('Extension folder path copied', 'success', { timeout: 1800 });
+    toast(t('toast.extCopied'), 'success', { timeout: 1800 });
   });
   $('btn-test-api').addEventListener('click', testApiConnection);
 }
@@ -1044,7 +1150,7 @@ function cacheElements() {
     'add-referer', 'add-cookie', 'add-connections', 'add-error', 'add-submit', 'add-cancel', 'add-close',
     'add-dir-browse', 'add-form', 'media-loading', 'media-error', 'media-body', 'media-thumb', 'media-title',
     'media-meta', 'media-url', 'media-quality', 'media-dir', 'media-dir-browse', 'media-submit', 'media-cancel',
-    'media-close', 'media-note',
+    'media-close', 'media-note', 'media-playlist',
   ]) {
     const key = id.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
     els[key] = $(id);
@@ -1061,13 +1167,15 @@ function cacheElements() {
 async function init() {
   cacheElements();
   bindEvents();
+  setLang('en');
+  applyStatic();
 
   api.onUpdate((snap) => applySnapshot(snap));
   api.onClipboardUrl((url) => {
     const short = url.length > 74 ? url.slice(0, 71) + '…' : url;
-    toast(`Link copied: ${short}`, 'info', {
+    toast(t('clipboard.copied', { short }), 'info', {
       timeout: 10000,
-      actions: [{ label: 'Download', primary: true, onClick: () => startLinkFlow(url) }],
+      actions: [{ label: t('common.download'), primary: true, onClick: () => startLinkFlow(url) }],
     });
   });
   api.onOpenAdd(() => openAddModal());

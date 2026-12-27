@@ -9,40 +9,40 @@
   <header class="head">
     <img src="icons/icon32.png" width="22" height="22" alt="" />
     <div class="head-title">MyIDM</div>
-    <div class="status" id="status"><span class="dot" id="status-dot"></span><span id="status-text">Connecting…</span></div>
+    <div class="status" id="status"><span class="dot" id="status-dot"></span><span id="status-text" data-i18n="status.connecting">Connecting…</span></div>
   </header>
 
   <div id="offline" class="banner hidden">
-    <b>MyIDM desktop app is not running.</b>
-    <span>Start MyIDM on your PC, then try again.</span>
-    <button id="retry" class="btn ghost small" type="button">Retry connection</button>
+    <b data-i18n="offline.title">MyIDM desktop app is not running.</b>
+    <span data-i18n="offline.desc">Start MyIDM on your PC, then try again.</span>
+    <button id="retry" class="btn ghost small" type="button" data-i18n="offline.retry">Retry connection</button>
   </div>
 
   <main>
     <section id="page-section" class="hidden">
-      <div class="label" id="page-label">Media page detected</div>
+      <div class="label" id="page-label" data-i18n="page.detected">Media page detected</div>
       <div class="url" id="page-url"></div>
 
       <div id="media-info-loading" class="loading">
-        <span class="spinner"></span><span>Fetching available qualities…</span>
+        <span class="spinner"></span><span data-i18n="media.loading">Fetching available qualities…</span>
       </div>
       <div id="media-info-error" class="msg error hidden"></div>
       <div id="media-info-body" class="hidden">
         <div class="media-title" id="media-title"></div>
         <div class="media-meta" id="media-meta"></div>
-        <label for="quality">Quality</label>
+        <label for="quality" data-i18n="media.quality">Quality</label>
         <select id="quality"></select>
-        <button id="btn-media-download" class="btn primary" type="button">Download with MyIDM</button>
+        <button id="btn-media-download" class="btn primary" type="button" data-i18n="media.download">Download with MyIDM</button>
       </div>
     </section>
 
     <section id="sniffed-section" class="hidden">
-      <div class="label">Media detected on this page</div>
+      <div class="label" data-i18n="sniffed.title">Media detected on this page</div>
       <div id="sniffed-list" class="list"></div>
-      <div id="sniffed-empty" class="empty hidden">
+      <div id="sniffed-empty" class="empty hidden" data-i18n="sniffed.empty">
         No media detected yet. Start playing the video, then open this popup again.
       </div>
-      <button id="btn-page-download" class="btn ghost" type="button">Send this page link to MyIDM</button>
+      <button id="btn-page-download" class="btn ghost" type="button" data-i18n="sniffed.sendPage">Send this page link to MyIDM</button>
     </section>
 
     <div id="done-msg" class="msg done hidden"></div>
@@ -51,7 +51,7 @@
   <footer>
     <label class="check">
       <input type="checkbox" id="intercept" checked />
-      <span>Take over browser downloads</span>
+      <span data-i18n="footer.intercept">Take over browser downloads</span>
     </label>
   </footer>
 

@@ -7,6 +7,7 @@
   return JSON.stringify({
     tray: document.getElementById('set-tray').checked,
     launch: document.getElementById('set-launch').checked,
+    notifyStart: document.getElementById('set-notify-start').checked,
     notify: document.getElementById('set-notify').checked,
   });
 })();

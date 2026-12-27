@@ -74,13 +74,24 @@ async function main() {
     })
   );
 
+  const appLogs = [];
   const electron = path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
   const child = spawn(electron, [ROOT], {
     env: { ...process.env, MYIDM_STATE_DIR: stateDir },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  let outBuf = '';
   child.stdout.on('data', (d) => {
-    for (const line of String(d).split(/\r?\n/)) if (line.trim()) console.log('[app]', line.trim());
+    outBuf += String(d);
+    let idx;
+    while ((idx = outBuf.indexOf('\n')) >= 0) {
+      const line = outBuf.slice(0, idx).trim();
+      outBuf = outBuf.slice(idx + 1);
+      if (line) {
+        appLogs.push(line);
+        console.log('[app]', line);
+      }
+    }
   });
   child.stderr.on('data', (d) => {
     const s = String(d);
@@ -174,6 +185,11 @@ async function main() {
       console.log('  (ffprobe not available - skipping stream check)');
     }
 
+    const startLog = appLogs.find((l) => l.includes('notification: Download started') && /Big Buck Bunny/i.test(l));
+    assert(!!startLog, 'start notification logged for the YouTube download: ' + (startLog || 'none'));
+    const completeLog = appLogs.find((l) => l.includes('notification: Download complete') && l.includes('sample-5s.mp4'));
+    assert(!!completeLog, 'completion notification logged for the direct download: ' + (completeLog || 'none'));
+
     // Pause / resume a media-independent direct task quickly (large-ish file via slow local server is covered by engine tests);
     // here just confirm /pause + /resume on a queued task round-trip through the API.
     const q = await post('/download', { url: 'https://download.samplelib.com/mp4/sample-15s.mp4' });
@@ -185,6 +201,79 @@ async function main() {
       const done3 = await waitFor(q.data.id, 120000);
       assert(done3.status === 'completed', 'resumed download completed: ' + done3.fileName + ' (' + (done3.size / 1048576).toFixed(1) + ' MB)');
     }
+
+    console.log('YouTube playlist via API');
+    const plUrl = 'https://www.youtube.com/playlist?list=PL590L5WQmH8dpP0RyH5pCfIaDEdt9nk7r';
+    const plInfoRes = await post('/media/info', { url: plUrl });
+    const plInfo = plInfoRes.data.info;
+    assert(
+      plInfoRes.status === 200 && !!plInfo && plInfo.isPlaylist === true && plInfo.videoCount === 10 && plInfo.entries.length === 10,
+      `playlist info: "${plInfo && plInfo.title}" with ${plInfo && plInfo.videoCount} videos`
+    );
+    const plOpt = plInfo.options.find((o) => o.height === 144 && !o.audioOnly) || plInfo.options[1];
+    console.log('  selected:', plOpt.label, '| selector:', plOpt.selector);
+    const plDl = await post('/download', { url: plUrl, option: plOpt });
+    assert(
+      plDl.status === 200 &&
+        plDl.data.ok &&
+        plDl.data.playlist === true &&
+        plDl.data.count === 10 &&
+        plDl.data.existing === false &&
+        plDl.data.existingCount === 0,
+      `playlist expanded into ${plDl.data.count} tasks (${plDl.data.fileName})`
+    );
+    const plAgain = await post('/download', { url: plUrl, option: plOpt });
+    assert(
+      plAgain.status === 200 && plAgain.data.playlist === true && plAgain.data.existing === true && plAgain.data.existingCount === 10,
+      'adding the same playlist again is deduplicated'
+    );
+    const plList = await getList();
+    const plTasks = plList.items.filter((i) => plInfo.entries.some((e) => e.url === i.url));
+    assert(plTasks.length === 10, 'all 10 playlist tasks are visible in /list');
+    const plDir = path.join(dlDir, `How Search Works [${plInfo.id}]`);
+    const plDeadline = Date.now() + 600000;
+    let plPending = plTasks.length;
+    let lastPlPrint = 0;
+    while (plPending > 0 && Date.now() < plDeadline) {
+      const l = await getList();
+      let done = 0;
+      let downloading = 0;
+      for (const t of plTasks) {
+        const cur = l.items.find((i) => i.id === t.id);
+        if (!cur) continue;
+        if (cur.status === 'completed') done++;
+        else if (cur.status === 'error') throw new Error(`playlist video failed: ${cur.fileName}: ${cur.error}`);
+        else if (cur.status === 'downloading' || cur.status === 'probing') downloading++;
+      }
+      plPending = plTasks.length - done;
+      if (Date.now() - lastPlPrint > 5000 || plPending === 0) {
+        lastPlPrint = Date.now();
+        console.log(`  [playlist] ${done}/${plTasks.length} completed, ${downloading} downloading`);
+      }
+      if (plPending > 0) await sleep(2000);
+    }
+    assert(plPending === 0, `all ${plTasks.length} playlist videos completed`);
+    const plFiles = fs.existsSync(plDir) ? fs.readdirSync(plDir).sort() : [];
+    assert(plFiles.length === 10 && plFiles.every((f) => /\.mp4$/i.test(f)), `playlist folder has 10 MP4 files (${plFiles.length})`);
+    assert(
+      plFiles.every((f) => fs.statSync(path.join(plDir, f)).size > 50 * 1024),
+      'every playlist video has content'
+    );
+    assert(!fs.existsSync(path.join(plDir, '.myidm-tmp')), 'playlist folder has no hidden temp folder');
+    const missingStart = plInfo.entries.filter(
+      (e) => !appLogs.some((l) => l.includes('notification: Download started') && l.includes(`[${e.id}]`))
+    );
+    assert(
+      missingStart.length === 0,
+      'start notification logged for every playlist video' + (missingStart.length ? ' (missing: ' + missingStart.map((e) => e.id).join(', ') + ')' : '')
+    );
+    const missingDone = plInfo.entries.filter(
+      (e) => !appLogs.some((l) => l.includes('notification: Download complete') && l.includes(`[${e.id}]`))
+    );
+    assert(
+      missingDone.length === 0,
+      'completion notification logged for every playlist video' + (missingDone.length ? ' (missing: ' + missingDone.map((e) => e.id).join(', ') + ')' : '')
+    );
 
     // The download folder must only contain finished files: no hidden temp
     // folder, no .part/.ytdl fragments left behind.

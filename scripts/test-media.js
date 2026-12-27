@@ -13,6 +13,7 @@ const { DownloadEngine } = require('../src/engine/DownloadEngine');
 const media = require('../src/engine/media');
 
 const SAMPLE = 'https://download.samplelib.com/mp4/sample-5s.mp4';
+const PLAYLIST_URL = 'https://www.youtube.com/playlist?list=PL590L5WQmH8dpP0RyH5pCfIaDEdt9nk7r';
 
 function tmpDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -90,7 +91,106 @@ async function main() {
   assert.ok(savedTask && savedTask.kind === 'media' && savedTask.status === 'completed', 'media task persisted');
   console.log('  PASS persistence');
 
+  console.log('Test 4: playlist info');
+  assert.strictEqual(media.isPlaylistUrl(PLAYLIST_URL), true, 'playlist URL detected');
+  assert.strictEqual(
+    media.isPlaylistUrl('https://www.youtube.com/watch?v=aqz-KE-bpKQ&list=PL590L5WQmH8dpP0RyH5pCfIaDEdt9nk7r'),
+    true,
+    'watch URL with list= detected'
+  );
+  assert.strictEqual(media.isPlaylistUrl('https://soundcloud.com/artist/sets/album'), true, 'SoundCloud set detected');
+  assert.strictEqual(media.isPlaylistUrl(SAMPLE), false, 'direct file is not a playlist');
+  assert.strictEqual(media.isPlaylistUrl('https://www.youtube.com/watch?v=aqz-KE-bpKQ'), false, 'single video is not a playlist');
+  const plInfo = await engine.fetchMediaInfo(PLAYLIST_URL);
+  console.log(
+    '  playlist:',
+    plInfo.title,
+    '| entries:',
+    plInfo.entries.length,
+    '| total:',
+    plInfo.totalCount,
+    '| options:',
+    plInfo.options.map((o) => o.label).join(', ')
+  );
+  assert.strictEqual(plInfo.isPlaylist, true, 'playlist flag set');
+  assert.strictEqual(plInfo.videoCount, plInfo.entries.length, 'videoCount matches entries');
+  assert.ok(plInfo.entries.length >= 5, 'playlist entries present: ' + plInfo.entries.length);
+  assert.ok(
+    plInfo.entries.every((e) => /^https:\/\/www\.youtube\.com\/watch\?v=/.test(e.url)),
+    'entries have full watch URLs'
+  );
+  assert.ok(plInfo.entries.every((e) => e.id && e.title), 'entries have id + title');
+  assert.ok(plInfo.options.length >= 3 && plInfo.options[0].id === 'best', 'generic playlist quality options');
+  assert.ok(plInfo.options.some((o) => o.audioOnly && o.id === 'audio-mp3'), 'MP3 option present');
+  const singleInfo = await engine.fetchMediaInfo(SAMPLE);
+  assert.strictEqual(singleInfo.isPlaylist, false, 'single media is not a playlist');
+  console.log('  PASS playlist info');
+
   await engine.shutdown();
+
+  console.log('Test 5: playlist expansion + download');
+  const plStateDir = tmpDir('myidm-media-pl-s-');
+  const plBase = tmpDir('myidm-media-pl-');
+  const plEngine = new DownloadEngine({
+    stateDir: plStateDir,
+    binDir,
+    settings: { downloadDir: plBase, autoStart: false, maxConcurrent: 1 },
+  });
+  const opt144 = plInfo.options.find((o) => o.height === 144 && !o.audioOnly) || plInfo.options[1];
+  const expanded = plEngine.addPlaylist(PLAYLIST_URL, { info: plInfo, option: opt144 });
+  assert.strictEqual(expanded.tasks.length, plInfo.entries.length, 'one task per playlist entry');
+  assert.strictEqual(expanded.existingCount, 0, 'all tasks are new');
+  const expectedDir = path.join(plBase, `How Search Works [${plInfo.id}]`);
+  assert.strictEqual(path.resolve(expanded.dir), path.resolve(expectedDir), 'playlist folder resolved: ' + expanded.dir);
+  assert.ok(fs.existsSync(expectedDir), 'playlist folder exists on disk');
+  assert.deepStrictEqual(
+    expanded.tasks.map((t) => t.url),
+    plInfo.entries.map((e) => e.url),
+    'tasks follow playlist order + URLs'
+  );
+  assert.ok(
+    expanded.tasks.every((t) => t.kind === 'media' && path.resolve(t.dir) === path.resolve(expectedDir)),
+    'tasks save into playlist folder'
+  );
+  assert.ok(expanded.tasks.every((t) => t.status === 'paused'), 'autoStart=false keeps playlist tasks paused');
+  assert.ok(
+    expanded.tasks.every((t) => t.info && t.info.id === plInfo.entries.find((e) => e.url === t.url).id),
+    'pre-fetched entry info attached'
+  );
+  const again = plEngine.addPlaylist(PLAYLIST_URL, { info: plInfo, option: opt144 });
+  assert.strictEqual(again.existing, true, 'second add reports existing');
+  assert.strictEqual(again.existingCount, expanded.tasks.length, 'all entries deduplicated');
+  assert.deepStrictEqual(
+    again.tasks.map((t) => t.id),
+    expanded.tasks.map((t) => t.id),
+    'dedupe returns the same tasks'
+  );
+
+  // Download only the first entry to verify pre-fetched tasks work end to end.
+  const firstTask = expanded.tasks[0];
+  plEngine.resume(firstTask.id);
+  const donePl = await waitFor(
+    plEngine,
+    firstTask.id,
+    (x) => x.status === 'completed' || x.status === 'error',
+    300000,
+    'playlist entry completion'
+  );
+  assert.strictEqual(donePl.status, 'completed', donePl.error || 'playlist entry not completed');
+  assert.ok(fs.existsSync(donePl.filePath), 'playlist video saved: ' + donePl.filePath);
+  assert.strictEqual(path.dirname(donePl.filePath), expectedDir, 'video is inside the playlist folder');
+  const plSize = fs.statSync(donePl.filePath).size;
+  assert.ok(plSize > 100_000, 'playlist video has content: ' + plSize);
+  assert.deepStrictEqual(
+    fs.readdirSync(expectedDir).filter((f) => f !== path.basename(donePl.filePath)),
+    [],
+    'no leftover temp files in playlist folder'
+  );
+  console.log('  file:', donePl.filePath, '(', plSize, 'bytes ) format:', donePl.formatLabel);
+  for (const t of expanded.tasks.slice(1)) await plEngine.remove(t.id, false);
+  await plEngine.shutdown();
+  console.log('  PASS playlist expansion + download');
+
   console.log('\nAll media tests passed.');
 }
 

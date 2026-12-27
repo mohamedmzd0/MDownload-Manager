@@ -5,6 +5,56 @@ const MEDIA_URL_RX = /\.(m3u8|mpd|mp4|m4v|webm|mkv|mov|mp3|m4a|aac|ogg|flac|wav)
 const SEGMENT_RX = /\.(ts|m4s|m4f|m4a-frag)(\?|$)/i;
 const INTERCEPT_HINT_RX = /\.(crdownload|tmp)$/i;
 
+const BG_DICTS = {
+  en: {
+    'menu.link': 'Download with MyIDM',
+    'menu.page': 'Download this page with MyIDM',
+    'err.invalidLink': 'This link cannot be sent to MyIDM (only http/https links are supported).',
+    'notif.exists': 'That download is already in your MyIDM list.',
+    'notif.added': 'Download added: {name}',
+    'fallback.file': 'file',
+  },
+  ar: {
+    'menu.link': 'تنزيل باستخدام MyIDM',
+    'menu.page': 'تنزيل هذه الصفحة باستخدام MyIDM',
+    'err.invalidLink': 'لا يمكن إرسال هذا الرابط إلى MyIDM (الروابط http/https فقط مدعومة).',
+    'notif.exists': 'هذا التنزيل موجود بالفعل في قائمة MyIDM.',
+    'notif.added': 'تمت إضافة التنزيل: {name}',
+    'fallback.file': 'ملف',
+  },
+};
+
+let uiLang = 'en';
+
+function normalizeLang(lang) {
+  return String(lang || '').toLowerCase().startsWith('ar') ? 'ar' : 'en';
+}
+
+function bt(key, vars) {
+  const dict = BG_DICTS[uiLang] || BG_DICTS.en;
+  let text = dict[key];
+  if (text === undefined) text = BG_DICTS.en[key];
+  if (text === undefined) return key;
+  if (vars) {
+    text = text.replace(/\{(\w+)\}/g, (match, name) =>
+      vars[name] !== undefined && vars[name] !== null ? String(vars[name]) : match
+    );
+  }
+  return text;
+}
+
+function setBgLang(lang) {
+  const next = normalizeLang(lang);
+  if (next === uiLang) return;
+  uiLang = next;
+  try {
+    chrome.storage.local.set({ myidm_lang: uiLang }).catch(() => {});
+  } catch {
+    /* ignore */
+  }
+  setupContextMenus();
+}
+
 // ------------------------------------------------------------------ helpers
 
 function notify(title, message) {
@@ -37,10 +87,17 @@ function notify(title, message) {
 async function sendToMyIDM(payload, source) {
   try {
     if (!MyIDM.isHttpUrl(payload.url)) {
-      throw new Error('This link cannot be sent to MyIDM (only http/https links are supported).');
+      throw new Error(bt('err.invalidLink'));
     }
+    const srv = await MyIDM.findServer(false);
+    if (srv && srv.language) setBgLang(srv.language);
     const res = await MyIDM.download(payload);
-    notify('MyIDM', res.existing ? 'That download is already in your MyIDM list.' : `Download added: ${res.fileName || MyIDM.prettyNameFromUrl(payload.url) || 'file'}`);
+    notify(
+      'MyIDM',
+      res.existing
+        ? bt('notif.exists')
+        : bt('notif.added', { name: res.fileName || MyIDM.prettyNameFromUrl(payload.url) || bt('fallback.file') })
+    );
     return { ok: true, res };
   } catch (err) {
     const msg = err && err.message ? err.message : String(err);
@@ -55,16 +112,28 @@ function setupContextMenus() {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: 'myidm-link',
-      title: 'Download with MyIDM',
+      title: bt('menu.link'),
       contexts: ['link', 'image', 'video', 'audio'],
     });
     chrome.contextMenus.create({
       id: 'myidm-page',
-      title: 'Download this page with MyIDM',
+      title: bt('menu.page'),
       contexts: ['page'],
     });
   });
 }
+
+chrome.storage.local
+  .get('myidm_lang')
+  .then((stored) => {
+    uiLang = normalizeLang(stored && stored.myidm_lang);
+    setupContextMenus();
+  })
+  .catch(() => {});
+
+chrome.runtime.onMessage.addListener((message) => {
+  if (message && message.type === 'myidm:setLang') setBgLang(message.language);
+});
 
 chrome.runtime.onInstalled.addListener(() => {
   setupContextMenus();

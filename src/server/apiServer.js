@@ -1,6 +1,7 @@
 'use strict';
 
 const http = require('http');
+const media = require('../engine/media');
 
 const MAX_BODY = 2 * 1024 * 1024;
 
@@ -84,6 +85,7 @@ async function startApiServer({ engine, port = 51234, version = '1.0.0', onPort 
           version,
           port: actualPort,
           active: engine.getSnapshot().activeCount,
+          language: engine.settings.language || 'en',
         });
       }
 
@@ -138,6 +140,47 @@ async function startApiServer({ engine, port = 51234, version = '1.0.0', onPort 
         if (body.uploader) opts.uploader = String(body.uploader);
         if (body.thumbnail && /^https?:\/\//i.test(body.thumbnail)) opts.thumbnail = String(body.thumbnail);
         if (body.duration) opts.duration = Number(body.duration) || 0;
+        if (typeof body.dir === 'string' && body.dir.trim()) opts.dir = body.dir.trim();
+
+        // Playlist link: expand into one media task per video (saved in a
+        // playlist subfolder). If yt-dlp reports a single video instead (e.g. a
+        // watch URL whose list is unavailable), fall through to a normal task.
+        if (media.isMediaUrl(body.url) && media.isPlaylistUrl(body.url)) {
+          let info = null;
+          try {
+            info = await engine.fetchMediaInfo(body.url);
+          } catch {
+            info = null;
+          }
+          if (info && info.isPlaylist) {
+            const expanded = engine.addPlaylist(body.url, { info, option: opts.option || null, dir: opts.dir });
+            log(
+              `[api] playlist requested: ${body.url} -> ${expanded.tasks.length} task(s)${expanded.existingCount ? ` (${expanded.existingCount} existing)` : ''}`
+            );
+            return sendJson(res, 200, {
+              ok: true,
+              id: expanded.tasks[0] ? expanded.tasks[0].id : null,
+              kind: 'media',
+              existing: expanded.existing,
+              playlist: true,
+              count: expanded.tasks.length,
+              existingCount: expanded.existingCount,
+              fileName: info.title || 'Playlist',
+            });
+          }
+          if (info && info.options && info.options.length) {
+            opts.kind = 'media';
+            if (!opts.option) {
+              opts.option = info.options[0];
+              opts.formatLabel = opts.option.label;
+            }
+            if (!opts.title) opts.title = info.title || '';
+            if (!opts.uploader) opts.uploader = info.uploader || '';
+            if (!opts.thumbnail) opts.thumbnail = info.thumbnail || '';
+            if (!opts.duration) opts.duration = info.duration || 0;
+            if (!opts.info) opts.info = info;
+          }
+        }
 
         const { task, existing } = engine.addUrl(body.url, opts);
         log(`[api] download requested: ${body.url} (${task.kind}) -> ${task.id}${existing ? ' (existing)' : ''}`);

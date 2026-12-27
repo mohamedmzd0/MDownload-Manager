@@ -5,10 +5,10 @@
 <h1 align="center">MyIDM — Free Internet Download Manager for Windows</h1>
 
 <p align="center">
-  <b>100% free</b> · no ads · no account · no trial · v1.0.0 · Created by <b>Mohamed Abdelaziz</b>
+  <b>100% free</b> · no ads · no account · no trial · v1.0.0 · Created by <b><a href="https://mohamed-eldeeb.web.app">Mohamed Abdelaziz</a></b>
 </p>
 
-**MyIDM** is a fast, **completely free** download manager for Windows. It downloads files with multiple connections, pauses and resumes them (even after a restart), queues downloads, limits speed, integrates with Chrome/Edge — and downloads **videos and music from YouTube, Facebook, Instagram, TikTok, X, Vimeo** and many other sites, as **video or MP3 audio**.
+**MyIDM** is a fast, **completely free** download manager for Windows. It downloads files with multiple connections, pauses and resumes them (even after a restart), queues downloads, limits speed, integrates with Chrome/Edge — and downloads **videos, whole YouTube playlists and music from YouTube, Facebook, Instagram, TikTok, X, Vimeo** and many other sites, as **video or MP3 audio**.
 
 ---
 
@@ -17,6 +17,7 @@
 | What you get | Details |
 |---|---|
 | 🎬 **Download YouTube videos** | Paste a YouTube link and pick the quality: **4K / 1440p / 1080p / 720p / 480p / 360p / 144p** (video + audio merged automatically to MP4 with FFmpeg). |
+| 📚 **Download YouTube playlists** | Paste a playlist link (or a watch link that contains `list=`), pick one quality and MyIDM queues **every video** in the playlist, neatly saved in its own folder (`Playlist name [id]`). |
 | 📘 **Download Facebook videos** | Public Facebook videos, Reels and `fb.watch` links work the same way — paste the link, choose the quality, download. |
 | 🎵 **Save video or music as MP3** | Choose **Audio only — MP3** to extract the sound of a YouTube/Facebook video or download a SoundCloud track as MP3. |
 | 🌐 **More than 20 media sites** | YouTube, Facebook, Instagram, TikTok, X (Twitter), Vimeo, Dailymotion, Twitch, SoundCloud, Reddit, Pinterest, LinkedIn, Snapchat, Rumble, Streamable, VK, OK.ru, Bandcamp… plus **any direct download link** on the web. |
@@ -24,6 +25,9 @@
 | ⏸ **Pause, resume, retry** | Paused downloads continue where they stopped — even after closing and reopening MyIDM. |
 | 🧹 **Clean download folder** | While a file is downloading, temporary data is kept in a **hidden `.myidm-tmp` folder** inside the download folder and deleted automatically when the file finishes. You only see the finished file, never a pile of part files. |
 | 📋 **Queue & speed limit** | Choose how many files download at once (default 3) and cap the total speed so browsing stays smooth. |
+| 🔔 **Notifications** | A Windows notification appears when a download **starts** and when it **completes** (both can be turned off in Settings). Clicking a notification brings MyIDM to the front. |
+| 🌍 **English & Arabic** | Switch between **English** and **العربية** (Arabic, right-to-left layout) instantly in **Settings → About → Language**. The app, tray menu and browser extension follow your choice. |
+| 🪟 **Compact window** | A 20% smaller default window (1008×656, resizable down to 860×540) so the app fits comfortably on smaller laptop screens. |
 | 🧩 **Browser integration (Chrome / Edge)** | Take over browser downloads, add **"Download with MyIDM"** to the right-click menu, and pick video quality for media on pages. |
 | 📥 **Tray + start with Windows** | Closing the window hides MyIDM to the system tray and keeps downloading; optionally start quietly with Windows. |
 | 🔗 **Clipboard monitor** | Copy a download link and MyIDM offers to download it. |
@@ -40,6 +44,14 @@
 ![MyIDM YouTube video download with quality picker](docs/screenshot-media.png)
 
 *Paste a YouTube, Facebook or other media link and choose the quality: best 4K/1080p video + audio, or audio-only MP3.*
+
+![MyIDM YouTube playlist download](docs/screenshot-playlist.png)
+
+*Paste a YouTube playlist link: MyIDM shows the playlist and its videos, you pick one quality, and every video is queued into its own playlist folder.*
+
+![MyIDM in Arabic (right-to-left layout)](docs/screenshot-ar.png)
+
+*The Arabic interface (Settings → About → Language → العربية): the whole app switches instantly to a right-to-left layout.*
 
 ---
 
@@ -106,13 +118,18 @@ The extension is optional. It lets MyIDM take over browser downloads, adds **"Do
 
 Keep MyIDM running in the background so the extension can hand downloads over. When MyIDM is closed, the browser simply downloads normally.
 
+The extension follows the language chosen in MyIDM: its popup, right-click menus and extension notifications appear in English or Arabic (right-to-left) automatically. After changing the language in Settings, just reopen the popup.
+
 ---
 
 ## How to use MyIDM
 
 - **Add a download:** click **New Download**, paste a link and press Download. Direct file links download with 8 parallel connections.
 - **YouTube / Facebook / etc.:** paste the page link in **New Download** — MyIDM shows the title, thumbnail, duration and a quality list (Best, 4K, 1440p, 1080p, 720p, …, **Audio only — MP3**) with estimated sizes. Pick one and click Download.
+- **YouTube playlists:** paste the playlist link (for example `https://www.youtube.com/playlist?list=…`, or a video link that includes `&list=…`). MyIDM shows the playlist title, a preview of the videos and a quality list; click **Download all**. Every video is added as its own row in the download list (so you can pause, resume or remove videos individually) and saved into a folder named after the playlist (`How Search Works [PL…]`) inside your download folder. Up to 200 videos per playlist are listed, and adding the same playlist again does not duplicate videos that are already in the list.
 - **Copy a link:** when you copy a download link, MyIDM shows a small "Link copied → Download" message; click **Download** to add it.
+- **Notifications:** Windows notifications tell you when a download actually begins and when it finishes. They fire once per download when it starts (not again when you pause/resume) and can be switched off independently in **Settings**. Downloads that resume automatically when MyIDM starts do not notify. Clicking a notification brings the MyIDM window to the front.
+- **Language (English / العربية):** open **Settings → About → Language** and choose **English** or **العربية**. The interface, the right-to-left layout, the tray menu, notifications and the browser extension switch immediately, and your choice is saved for next time.
 - **Closing the window keeps downloading.** By default the **X** button hides MyIDM to the system tray (near the clock) and downloads continue. Click the tray icon to reopen it, or right-click it → **Exit** to stop MyIDM completely. You can change this in **Settings → Minimize to system tray on close**.
 - **Start automatically with Windows:** turn on **Settings → Start MyIDM with Windows**. MyIDM then starts quietly in the system tray when you sign in.
 - **Pause / resume / retry:** every download row has pause/resume/retry, open-file, show-in-folder and remove buttons. Paused downloads continue from where they stopped, even after closing and reopening MyIDM.
@@ -144,11 +161,11 @@ main.js                  Electron main process: window, tray, startup, IPC, noti
 preload.js               contextBridge API exposed to the renderer as window.myidm
 renderer/                Vanilla HTML/CSS/JS UI (dashboard, settings, modals, toasts)
 src/engine/
-  DownloadEngine.js      Task registry, queue/scheduler, ticks (speed/ETA), settings, persistence
+  DownloadEngine.js      Task registry, queue/scheduler, ticks (speed/ETA), settings, persistence, playlist expansion
   HttpDownload.js        Segmented multi-connection HTTP/HTTPS downloader with pause/resume
   http.js                Probe, redirects, Range parsing, filename & hidden-temp helpers
   SpeedLimiter.js        Shared leaky-bucket pacing limiter
-  media.js               Media host detection, tool resolution, yt-dlp args, format options
+  media.js               Media host/playlist detection, tool resolution, yt-dlp args, format options
   MediaTask.js           yt-dlp task lifecycle, progress parsing, pause/resume/cancel
 src/server/apiServer.js  Localhost REST API for the browser extension
 extension/               Chrome/Edge Manifest V3 extension (unpacked)
@@ -186,13 +203,15 @@ The titlebar and empty-state logos in the UI load `assets/icon.png` directly.
 
 ```powershell
 cmd /c "npm run test:engine"     # HTTP engine: 10 tests
-cmd /c "npm run test:media"      # yt-dlp media pipeline: 3 tests (needs internet)
-cmd /c "npm run test:e2e"        # real app + localhost API: CORS, direct download, YouTube 144p + FFmpeg merge (needs internet)
+cmd /c "npm run test:media"      # yt-dlp media pipeline: 5 tests, incl. YouTube playlist info + expansion (needs internet)
+cmd /c "npm run test:e2e"        # real app + localhost API: CORS, direct download, YouTube 144p + FFmpeg merge, playlist, notifications (needs internet)
 cmd /c "npm run smoke:ui"        # visual smoke test: starts the app + a local server, saves a screenshot
 ```
 
 Visual smoke-test screenshots can drive the UI with a script too, e.g.:
-`node scripts/smoke-ui.js out.png scripts/smoke-js/media-modal.js` (scripts in `scripts/smoke-js/`: `add-modal.js`, `settings.js`, `settings-toggles.js`, `media-modal.js`, `tools.js`, `launch-toggle.js`, `empty-state.js`).
+`node scripts/smoke-ui.js out.png scripts/smoke-js/media-modal.js` (scripts in `scripts/smoke-js/`: `add-modal.js`, `settings.js`, `settings-toggles.js`, `media-modal.js`, `media-modal-playlist.js`, `language-ar.js`, `tools.js`, `launch-toggle.js`, `empty-state.js`).
+
+`node scripts/smoke-ui.js docs/screenshot-ar.png scripts/smoke-js/language-ar.js` switches the app to Arabic, checks the RTL layout and translated labels, and captures the Arabic settings screenshot.
 
 Engine tests cover: multi-connection download + integrity, pause/resume, restart persistence/resume, redirect + non-Range servers, 404/queue concurrency, speed limit, **resume after the `.part` file was deleted or truncated**, **auto-creating / validating the save folder**, **concurrent downloads with the same file name**, and **partial files stored in the hidden `.myidm-tmp` folder (Windows hidden attribute, cleaned up after completion, legacy root `.part` files migrated on resume)**.
 
@@ -211,14 +230,14 @@ Size optimizations applied in `package.json` / `scripts/after-pack.js`:
 - The extension is shipped once, via `extraResources` (not duplicated in `app.asar`).
 - `afterPack` removes GPU components the app never loads (`dxcompiler.dll` ~25 MB, `vk_swiftshader.dll`, `vulkan-1.dll`); ANGLE's D3D11 renderer and all core Electron files are kept.
 
-Result: portable exe **127.7 → 113.3 MB**, installer **138.4 → 122.6 MB** (unpacked 380 → 302.0 MB).
+Result: portable exe **127.7 → 113.3 MB**, installer **138.4 → 122.6 MB** (unpacked 380 → 302.1 MB).
 
 ### Publish a release on GitHub (maintainer)
 
 1. Push the project to GitHub (`.gitignore` already excludes `node_modules/` and `dist/`; the remote is `https://github.com/mohamedmzd0/MDownload-Manager.git` on branch `main`):
    ```powershell
    git add .
-   git commit -m "MyIDM 1.0.0 - new logo, README, clean download folder"
+   git commit -m "MyIDM 1.0.0 - notifications, playlists, Arabic/English, smaller window"
    git push origin main
    ```
 2. On the repository page open **Releases → Draft a new release**.
@@ -255,9 +274,11 @@ The app serves a loopback-only HTTP API on `127.0.0.1:51234` (auto-scans 51234�
 | FFmpeg path | auto-detect | PATH, `where ffmpeg`, or WinGet Links |
 | Start downloads automatically | on | when off, new downloads are added as paused |
 | Monitor clipboard for links | on | offers to download copied links |
+| Notify when a download starts | on | Windows notification when a download begins (once per download; not on resume) |
 | Notify when a download completes | on | Windows notification |
 | Minimize to system tray on close | on | closing the window keeps downloads running; exit from the tray |
 | Start MyIDM with Windows | off | starts quietly in the tray at sign-in (Windows startup entry) |
+| Language | English | English or العربية (Arabic, right-to-left); applies immediately to the app, tray menu, notifications and extension |
 
 State (settings + task list) is stored in `state.json`:
 

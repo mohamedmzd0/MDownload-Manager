@@ -105,6 +105,60 @@ function log(...args) {
   console.log('[MyIDM]', ...args);
 }
 
+// Native toasts are only shown by the installed / packaged app. Dev runs and
+// automated tests (MYIDM_SMOKE / MYIDM_STATE_DIR) use an unpackaged electron.exe,
+// which Windows would label "Electron" and whose click opens Electron's default
+// welcome window instead of MyIDM.
+function nativeNotificationsEnabled() {
+  return app.isPackaged && process.env.MYIDM_SMOKE !== '1' && !process.env.MYIDM_STATE_DIR;
+}
+
+// Keep shown notifications referenced so their click handlers are not garbage
+// collected before the user clicks a toast (Electron only holds them weakly).
+const liveNotifications = new Set();
+
+/** Shows a native notification that focuses MyIDM when clicked. */
+function popupNotification(title, body) {
+  try {
+    if (!Notification.isSupported()) return false;
+    const notification = new Notification({
+      title: title || APP_NAME,
+      body: body || '',
+      icon: iconIcoPath,
+    });
+    liveNotifications.add(notification);
+    const release = () => liveNotifications.delete(notification);
+    notification.on('click', () => {
+      release();
+      showMainWindow();
+    });
+    notification.on('close', release);
+    notification.on('failed', release);
+    // Bound memory if the OS never emits 'close' for expired toasts.
+    if (liveNotifications.size > 100) {
+      liveNotifications.delete(liveNotifications.values().next().value);
+    }
+    notification.show();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isArabic() {
+  return !!(engine && engine.settings && engine.settings.language === 'ar');
+}
+
+/** Logs every notification (tests assert these lines) and shows a native toast when allowed. */
+function showNotification(title, body) {
+  try {
+    log('notification:', title, '—', body || '');
+    if (nativeNotificationsEnabled()) popupNotification(title, body);
+  } catch {
+    /* ignore */
+  }
+}
+
 /**
  * Registers/unregisters MyIDM in the Windows startup items (HKCU Run), launched
  * hidden so it starts in the tray. For the portable exe the startup entry must
@@ -178,10 +232,10 @@ function buildSnapshot() {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1260,
-    height: 820,
-    minWidth: 980,
-    minHeight: 640,
+    width: 1008,
+    height: 656,
+    minWidth: 860,
+    minHeight: 540,
     show: false,
     backgroundColor: '#0b0f17',
     icon: iconIcoPath,
@@ -205,18 +259,15 @@ function createWindow() {
     if (!isQuitting && engine && engine.settings.minimizeToTray) {
       e.preventDefault();
       mainWindow.hide();
-      if (!trayHintShown && process.env.MYIDM_SMOKE !== '1') {
+      if (!trayHintShown && nativeNotificationsEnabled()) {
         trayHintShown = true;
-        try {
-          if (Notification.isSupported()) {
-            new Notification({
-              title: `${APP_NAME} is still running`,
-              body: 'Downloads continue in the background. Use the tray icon to reopen or exit.',
-            }).show();
-          }
-        } catch {
-          /* ignore */
-        }
+        const ar = isArabic();
+        popupNotification(
+          ar ? `${APP_NAME} ما زال يعمل` : `${APP_NAME} is still running`,
+          ar
+            ? 'تستمر التنزيلات في الخلفية. استخدم أيقونة شريط النظام لإعادة الفتح أو الإنهاء.'
+            : 'Downloads continue in the background. Use the tray icon to reopen or exit.'
+        );
       }
     }
   });
@@ -241,24 +292,33 @@ function showMainWindow() {
 
 function createTray() {
   try {
+    if (tray) {
+      try {
+        tray.destroy();
+      } catch {
+        /* ignore */
+      }
+      tray = null;
+    }
+    const ar = isArabic();
     const img = nativeImage.createFromPath(iconPath);
     tray = new Tray(img.resize({ width: 16, height: 16 }));
-    tray.setToolTip(`${APP_NAME} — Internet Download Manager`);
+    tray.setToolTip(`${APP_NAME} — ${ar ? 'مدير التنزيلات' : 'Internet Download Manager'}`);
     const menu = Menu.buildFromTemplate([
-      { label: 'Open MyIDM', click: showMainWindow },
+      { label: ar ? 'فتح MyIDM' : 'Open MyIDM', click: showMainWindow },
       {
-        label: 'Add new download…',
+        label: ar ? 'إضافة تنزيل جديد…' : 'Add new download…',
         click: () => {
           showMainWindow();
           if (mainWindow) mainWindow.webContents.send('ui:open-add');
         },
       },
       { type: 'separator' },
-      { label: 'Pause all', click: () => engine && engine.pauseAll() },
-      { label: 'Resume all', click: () => engine && engine.resumeAll() },
+      { label: ar ? 'إيقاف الكل مؤقتًا' : 'Pause all', click: () => engine && engine.pauseAll() },
+      { label: ar ? 'استئناف الكل' : 'Resume all', click: () => engine && engine.resumeAll() },
       { type: 'separator' },
       {
-        label: 'Exit',
+        label: ar ? 'إنهاء' : 'Exit',
         click: () => {
           isQuitting = true;
           app.quit();
@@ -307,6 +367,18 @@ function registerIpc() {
 
   handle('media:add', (_e, payload = {}) => {
     const { url, info = {}, option = null } = payload;
+    if (info && info.isPlaylist) {
+      const res = engine.addPlaylist(url, { info, option, dir: payload.dir });
+      return {
+        id: res.tasks[0] ? res.tasks[0].id : null,
+        kind: 'media',
+        existing: res.existing,
+        playlist: true,
+        count: res.tasks.length,
+        existingCount: res.existingCount,
+        addedCount: res.addedCount,
+      };
+    }
     const opts = {
       kind: 'media',
       option,
@@ -334,6 +406,7 @@ function registerIpc() {
     const before = { ...engine.settings };
     const next = engine.updateSettings(patch);
     if (before.launchAtLogin !== next.launchAtLogin) applyLaunchAtLogin(next.launchAtLogin);
+    if (before.language !== next.language) createTray();
     return next;
   });
 
@@ -410,11 +483,7 @@ function registerIpc() {
   });
 
   handle('app:notify', (_e, { title, body } = {}) => {
-    try {
-      if (Notification.isSupported()) new Notification({ title: title || APP_NAME, body: body || '' }).show();
-    } catch {
-      /* ignore */
-    }
+    showNotification(title || APP_NAME, body || '');
     return true;
   });
 }
@@ -432,10 +501,50 @@ async function bootstrap() {
     binDir,
     settings: { downloadDir: defaultDir || path.join(os.homedir(), 'Downloads', 'MyIDM') },
   });
+  // Tasks loaded from state.json were already in the list before this run:
+  // don't fire "Download started" notifications when they auto-resume on launch.
+  const restoredIds = new Set(engine.tasks.keys());
+  const startedNotified = new Set(restoredIds);
+  const prevStatuses = new Map();
+  for (const task of engine.tasks.values()) prevStatuses.set(task.id, task.status);
+
+  // Runs on every engine change (so fast downloads notify right away) and on
+  // the 400 ms UI tick. Only the first transition to "downloading" notifies.
+  const notifyTaskChanges = (items) => {
+    const liveIds = new Set();
+    for (const item of items) {
+      liveIds.add(item.id);
+      if (item.status === 'downloading' && !startedNotified.has(item.id)) {
+        startedNotified.add(item.id);
+        if (engine.settings.notifyOnStart !== false) {
+          const ar = isArabic();
+          showNotification(
+            ar ? 'بدأ التنزيل' : 'Download started',
+            item.fileName || item.title || (ar ? 'بدأ التنزيل' : 'Download started')
+          );
+        }
+      }
+      const prev = prevStatuses.get(item.id);
+      if (prev !== undefined && prev !== 'completed' && item.status === 'completed' && engine.settings.notifyOnComplete !== false) {
+        const ar = isArabic();
+        showNotification(ar ? 'اكتمل التنزيل' : 'Download complete', item.fileName || (ar ? 'تم تنزيل الملف' : 'File downloaded'));
+      }
+      prevStatuses.set(item.id, item.status);
+    }
+    for (const id of [...prevStatuses.keys()]) {
+      if (!liveIds.has(id)) {
+        prevStatuses.delete(id);
+        startedNotified.delete(id);
+      }
+    }
+  };
 
   engine.on('change', () => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    // completion notifications are sent from the update loop
+    try {
+      notifyTaskChanges(engine.getSnapshot().items);
+    } catch {
+      /* ignore */
+    }
   });
 
   try {
@@ -499,26 +608,12 @@ async function bootstrap() {
   }
 
   // Push updates to the renderer
-  let prevStatuses = new Map();
   updateTimer = setInterval(() => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     try {
       const snap = buildSnapshot();
       mainWindow.webContents.send('engine:update', snap);
-      // notify on completions that happened since the last tick
-      for (const item of snap.items) {
-        const prev = prevStatuses.get(item.id);
-        if (prev && prev !== 'completed' && item.status === 'completed' && engine.settings.notifyOnComplete !== false) {
-          try {
-            if (Notification.isSupported()) {
-              new Notification({ title: 'Download complete', body: item.fileName || 'File downloaded' }).show();
-            }
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-      prevStatuses = new Map(snap.items.map((i) => [i.id, i.status]));
+      notifyTaskChanges(snap.items);
     } catch {
       /* ignore */
     }

@@ -8,6 +8,7 @@ const { EventEmitter } = require('events');
 const HttpDownload = require('./HttpDownload');
 const MediaTask = require('./MediaTask');
 const SpeedLimiter = require('./SpeedLimiter');
+const { sanitizeFilename } = require('./http');
 const media = require('./media');
 
 function defaultSettings(defaultDownloadDir) {
@@ -18,8 +19,10 @@ function defaultSettings(defaultDownloadDir) {
     speedLimitKB: 0,
     autoStart: true,
     clipboardWatch: true,
+    notifyOnStart: true,
     notifyOnComplete: true,
     minimizeToTray: true,
+    language: 'en',
     launchAtLogin: false,
     port: 51234,
     mediaCookiesBrowser: '',
@@ -115,8 +118,10 @@ class DownloadEngine extends EventEmitter {
     s.downloadDir = String(s.downloadDir || defaultSettings().downloadDir);
     s.autoStart = s.autoStart !== false;
     s.clipboardWatch = s.clipboardWatch !== false;
+    s.notifyOnStart = s.notifyOnStart !== false;
     s.notifyOnComplete = s.notifyOnComplete !== false;
     s.minimizeToTray = s.minimizeToTray !== false;
+    s.language = s.language === 'ar' ? 'ar' : 'en';
     s.launchAtLogin = !!s.launchAtLogin;
     s.mediaCookiesBrowser = ['', 'chrome', 'edge', 'firefox', 'brave', 'opera', 'vivaldi'].includes(s.mediaCookiesBrowser)
       ? s.mediaCookiesBrowser
@@ -226,6 +231,75 @@ class DownloadEngine extends EventEmitter {
     this.tasks.set(task.id, task);
     this._onTaskChange();
     return { task, existing: false };
+  }
+
+  /**
+   * Expands a playlist info object into one media task per entry, all saved in
+   * <base dir>/<playlist title> [<playlist id>]. Each task still downloads a
+   * single video (--no-playlist) with the pre-fetched entry info, so no extra
+   * per-video probe is needed.
+   */
+  addPlaylist(url, opts = {}) {
+    const info = opts.info || {};
+    const entries = Array.isArray(info.entries) ? info.entries : [];
+    if (!entries.length) throw new Error('This playlist has no downloadable videos.');
+    const chosen =
+      opts.option && typeof opts.option === 'object' && opts.option.selector
+        ? opts.option
+        : (Array.isArray(info.options) && info.options.find((o) => o && o.selector)) || null;
+    if (!chosen) throw new Error('No quality options are available for this playlist.');
+    const option = {
+      id: String(chosen.id || 'best'),
+      label: String(chosen.label || 'Best quality'),
+      height: chosen.height || null,
+      audioOnly: !!chosen.audioOnly,
+      selector: String(chosen.selector),
+    };
+
+    const baseDir = this._resolveDir(opts.dir);
+    const folderName = `${sanitizeFilename(info.title || 'Playlist').slice(0, 80)} [${sanitizeFilename(info.id || 'playlist').slice(0, 48)}]`;
+    const dir = this._resolveDir(path.join(baseDir, folderName));
+
+    const tasks = [];
+    let existingCount = 0;
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (!entry || !entry.url) continue;
+      const title = entry.title || `Video ${i + 1}`;
+      const uploader = info.uploader || entry.uploader || '';
+      const thumbnail = entry.thumbnail || info.thumbnail || '';
+      const { task, existing } = this.addUrl(entry.url, {
+        kind: 'media',
+        dir,
+        option,
+        formatLabel: option.label,
+        title,
+        uploader,
+        thumbnail,
+        duration: entry.duration || 0,
+        info: {
+          id: entry.id || `media-${i + 1}`,
+          title,
+          uploader,
+          thumbnail,
+          duration: Number(entry.duration) || 0,
+          webpageUrl: entry.url,
+          extractor: info.extractor || '',
+          isLive: false,
+          options: [option],
+        },
+      });
+      if (existing) existingCount++;
+      tasks.push(task);
+    }
+    if (!tasks.length) throw new Error('This playlist has no downloadable videos.');
+    return {
+      tasks,
+      dir,
+      existing: existingCount === tasks.length,
+      existingCount,
+      addedCount: tasks.length - existingCount,
+    };
   }
 
   async fetchMediaInfo(url) {

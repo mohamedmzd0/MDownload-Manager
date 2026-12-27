@@ -38,11 +38,11 @@
         </div>
         <div class="brand-text">
           <span class="brand-name">MyIDM</span>
-          <span class="brand-sub">Internet Download Manager</span>
+          <span class="brand-sub" data-i18n="brand.sub">Internet Download Manager</span>
         </div>
       </div>
       <div class="titlebar-drag"></div>
-      <div class="titlebar-stat" id="titlebar-stat" title="Total download speed">
+      <div class="titlebar-stat" id="titlebar-stat" title="Total download speed" data-i18n-title="titlebar.speed.title">
         <span class="pulse-dot"></span><span id="titlebar-speed">0 KB/s</span>
       </div>
     </header>
@@ -50,42 +50,42 @@
     <div class="shell">
       <aside class="sidebar">
         <button id="btn-add" class="btn btn-primary btn-add" type="button">
-          <svg class="ico"><use href="#i-plus"/></svg><span>New Download</span>
+          <svg class="ico"><use href="#i-plus"/></svg><span data-i18n="nav.new">New Download</span>
         </button>
 
         <nav class="nav" id="nav">
           <button class="nav-item active" data-view="all" type="button">
-            <svg class="ico"><use href="#i-layers"/></svg><span class="nav-label">All Downloads</span><span class="nav-count" id="cnt-all">0</span>
+            <svg class="ico"><use href="#i-layers"/></svg><span class="nav-label" data-i18n="nav.all">All Downloads</span><span class="nav-count" id="cnt-all">0</span>
           </button>
           <button class="nav-item" data-view="downloading" type="button">
-            <svg class="ico"><use href="#i-download"/></svg><span class="nav-label">Downloading</span><span class="nav-count" id="cnt-downloading">0</span>
+            <svg class="ico"><use href="#i-download"/></svg><span class="nav-label" data-i18n="nav.downloading">Downloading</span><span class="nav-count" id="cnt-downloading">0</span>
           </button>
           <button class="nav-item" data-view="queued" type="button">
-            <svg class="ico"><use href="#i-clock"/></svg><span class="nav-label">Queued &amp; Paused</span><span class="nav-count" id="cnt-queued">0</span>
+            <svg class="ico"><use href="#i-clock"/></svg><span class="nav-label" data-i18n="nav.queued">Queued &amp; Paused</span><span class="nav-count" id="cnt-queued">0</span>
           </button>
           <button class="nav-item" data-view="completed" type="button">
-            <svg class="ico"><use href="#i-check"/></svg><span class="nav-label">Completed</span><span class="nav-count" id="cnt-completed">0</span>
+            <svg class="ico"><use href="#i-check"/></svg><span class="nav-label" data-i18n="nav.completed">Completed</span><span class="nav-count" id="cnt-completed">0</span>
           </button>
           <button class="nav-item" data-view="failed" type="button">
-            <svg class="ico"><use href="#i-alert"/></svg><span class="nav-label">Failed</span><span class="nav-count" id="cnt-failed">0</span>
+            <svg class="ico"><use href="#i-alert"/></svg><span class="nav-label" data-i18n="nav.failed">Failed</span><span class="nav-count" id="cnt-failed">0</span>
           </button>
           <button class="nav-item" data-view="media" type="button">
-            <svg class="ico"><use href="#i-film"/></svg><span class="nav-label">Media</span><span class="nav-count" id="cnt-media">0</span>
+            <svg class="ico"><use href="#i-film"/></svg><span class="nav-label" data-i18n="nav.media">Media</span><span class="nav-count" id="cnt-media">0</span>
           </button>
           <div class="nav-sep"></div>
           <button class="nav-item" data-view="settings" type="button">
-            <svg class="ico"><use href="#i-settings"/></svg><span class="nav-label">Settings</span>
+            <svg class="ico"><use href="#i-settings"/></svg><span class="nav-label" data-i18n="nav.settings">Settings</span>
           </button>
         </nav>
 
         <div class="sidebar-foot">
           <div class="speed-card">
-            <div class="speed-card-head"><span>Total speed</span><span class="pulse-dot" id="foot-dot"></span></div>
+            <div class="speed-card-head"><span data-i18n="sidebar.totalSpeed">Total speed</span><span class="pulse-dot" id="foot-dot"></span></div>
             <div class="speed-card-value" id="total-speed">0 KB/s</div>
-            <div class="speed-card-sub" id="active-info">No active downloads</div>
+            <div class="speed-card-sub" id="active-info" data-i18n="sidebar.noActive">No active downloads</div>
           </div>
-          <div class="api-hint" id="api-hint">Browser API: starting…</div>
-          <div class="credit">Created by <b>Mohamed Abdelaziz</b></div>
+          <div class="api-hint" id="api-hint" data-i18n="sidebar.apiStarting">Browser API: starting…</div>
+          <div class="credit" data-i18n-html="sidebar.credit">Created by <a class="credit-link" href="https://mohamed-eldeeb.web.app" target="_blank" rel="noopener noreferrer">Mohamed Abdelaziz</a></div>
         </div>
       </aside>
 
@@ -94,17 +94,17 @@
           <div class="view-title" id="view-title">All Downloads</div>
           <div class="search">
             <svg class="ico"><use href="#i-search"/></svg>
-            <input id="search" type="text" placeholder="Search downloads…" autocomplete="off" spellcheck="false" />
+            <input id="search" type="text" placeholder="Search downloads…" data-i18n-placeholder="search.placeholder" autocomplete="off" spellcheck="false" />
           </div>
           <div class="topbar-actions" id="topbar-actions">
-            <button id="btn-resume-all" class="btn btn-ghost" type="button" title="Resume all paused downloads">
-              <svg class="ico"><use href="#i-play"/></svg><span>Resume all</span>
+            <button id="btn-resume-all" class="btn btn-ghost" type="button" title="Resume all paused downloads" data-i18n-title="topbar.resumeAll.title">
+              <svg class="ico"><use href="#i-play"/></svg><span data-i18n="topbar.resumeAll">Resume all</span>
             </button>
-            <button id="btn-pause-all" class="btn btn-ghost" type="button" title="Pause all active downloads">
-              <svg class="ico"><use href="#i-pause"/></svg><span>Pause all</span>
+            <button id="btn-pause-all" class="btn btn-ghost" type="button" title="Pause all active downloads" data-i18n-title="topbar.pauseAll.title">
+              <svg class="ico"><use href="#i-pause"/></svg><span data-i18n="topbar.pauseAll">Pause all</span>
             </button>
-            <button id="btn-clear" class="btn btn-ghost" type="button" title="Remove finished downloads from the list (files are kept)">
-              <svg class="ico"><use href="#i-trash"/></svg><span>Clear completed</span>
+            <button id="btn-clear" class="btn btn-ghost" type="button" title="Remove finished downloads from the list (files are kept)" data-i18n-title="topbar.clear.title">
+              <svg class="ico"><use href="#i-trash"/></svg><span data-i18n="topbar.clear">Clear completed</span>
             </button>
           </div>
         </div>
@@ -112,11 +112,11 @@
         <!-- ============================ Downloads view ============================ -->
         <section id="downloads-view" class="view">
           <div class="list-head">
-            <div class="col-file">File</div>
-            <div class="col-size">Size</div>
-            <div class="col-progress">Progress</div>
-            <div class="col-speed">Speed</div>
-            <div class="col-eta">ETA</div>
+            <div class="col-file" data-i18n="columns.file">File</div>
+            <div class="col-size" data-i18n="columns.size">Size</div>
+            <div class="col-progress" data-i18n="columns.progress">Progress</div>
+            <div class="col-speed" data-i18n="columns.speed">Speed</div>
+            <div class="col-eta" data-i18n="columns.eta">ETA</div>
             <div class="col-actions"></div>
           </div>
           <div id="rows" class="rows"></div>
@@ -124,8 +124,8 @@
             <div class="empty-icon"><img src="../assets/icon.png" alt="MyIDM" width="72" height="72" draggable="false" /></div>
             <div class="empty-title" id="empty-title">No downloads yet</div>
             <div class="empty-text" id="empty-text">Click <b>New Download</b> and paste a link — or just copy a link and MyIDM will offer to download it.</div>
-            <button class="btn btn-primary" id="empty-add" type="button"><svg class="ico"><use href="#i-plus"/></svg><span>New Download</span></button>
-            <div class="empty-credit">Created by <b>Mohamed Abdelaziz</b></div>
+            <button class="btn btn-primary" id="empty-add" type="button"><svg class="ico"><use href="#i-plus"/></svg><span data-i18n="nav.new">New Download</span></button>
+            <div class="empty-credit" data-i18n-html="empty.all.credit">Created by <a class="credit-link" href="https://mohamed-eldeeb.web.app" target="_blank" rel="noopener noreferrer">Mohamed Abdelaziz</a></div>
           </div>
         </section>
 
@@ -133,88 +133,89 @@
         <section id="settings-view" class="view hidden">
           <div class="settings-grid">
             <div class="card">
-              <h2><svg class="ico"><use href="#i-download"/></svg> Downloads</h2>
+              <h2><svg class="ico"><use href="#i-download"/></svg> <span data-i18n="settings.downloads">Downloads</span></h2>
 
               <div class="field">
-                <label for="set-dir">Download folder</label>
+                <label for="set-dir" data-i18n="settings.downloadFolder">Download folder</label>
                 <div class="input-row">
                   <input id="set-dir" type="text" readonly />
-                  <button class="btn btn-ghost" id="set-dir-browse" type="button">Browse…</button>
-                  <button class="btn btn-ghost" id="set-dir-open" type="button">Open</button>
+                  <button class="btn btn-ghost" id="set-dir-browse" type="button" data-i18n="common.browse">Browse…</button>
+                  <button class="btn btn-ghost" id="set-dir-open" type="button" data-i18n="common.open">Open</button>
                 </div>
               </div>
 
               <div class="field-row">
                 <div class="field">
-                  <label for="set-max-concurrent">Simultaneous downloads</label>
+                  <label for="set-max-concurrent" data-i18n="settings.maxConcurrent">Simultaneous downloads</label>
                   <input id="set-max-concurrent" data-setting="maxConcurrent" type="number" min="1" max="10" step="1" />
-                  <small>How many files download at the same time (1–10). Others wait in the queue.</small>
+                  <small data-i18n="settings.maxConcurrent.hint">How many files download at the same time (1–10). Others wait in the queue.</small>
                 </div>
                 <div class="field">
-                  <label for="set-connections">Connections per download</label>
+                  <label for="set-connections" data-i18n="settings.connections">Connections per download</label>
                   <input id="set-connections" data-setting="connections" type="number" min="1" max="16" step="1" />
-                  <small>Parallel segments per file (1–16). Used for new downloads.</small>
+                  <small data-i18n="settings.connections.hint">Parallel segments per file (1–16). Used for new downloads.</small>
                 </div>
               </div>
 
               <div class="field-row">
                 <div class="field">
-                  <label for="set-speed-limit">Speed limit (KB/s)</label>
+                  <label for="set-speed-limit" data-i18n="settings.speedLimit">Speed limit (KB/s)</label>
                   <input id="set-speed-limit" data-setting="speedLimitKB" type="number" min="0" step="10" />
-                  <small>0 = unlimited. Applies to the total of all downloads.</small>
+                  <small data-i18n="settings.speedLimit.hint">0 = unlimited. Applies to the total of all downloads.</small>
                 </div>
                 <div class="field">
-                  <label for="set-port">Browser API port</label>
+                  <label for="set-port" data-i18n="settings.port">Browser API port</label>
                   <input id="set-port" data-setting="port" type="number" min="1024" max="65535" step="1" />
-                  <small>Local API for the browser extension. Restart MyIDM after changing.</small>
+                  <small data-i18n="settings.port.hint">Local API for the browser extension. Restart MyIDM after changing.</small>
                 </div>
               </div>
 
               <div class="toggles">
-                <label class="toggle"><input id="set-auto-start" data-setting="autoStart" type="checkbox" /><span class="toggle-ui"></span><span><b>Start downloads automatically</b><small>When off, new downloads are added as paused.</small></span></label>
-                <label class="toggle"><input id="set-clipboard" data-setting="clipboardWatch" type="checkbox" /><span class="toggle-ui"></span><span><b>Monitor clipboard for links</b><small>Copy a link and MyIDM offers to download it.</small></span></label>
-                <label class="toggle"><input id="set-notify" data-setting="notifyOnComplete" type="checkbox" /><span class="toggle-ui"></span><span><b>Notify me when a download completes</b><small>Shows a Windows notification.</small></span></label>
-                <label class="toggle"><input id="set-tray" data-setting="minimizeToTray" type="checkbox" /><span class="toggle-ui"></span><span><b>Minimize to system tray on close</b><small>Closing the window keeps downloads running in the tray. Quit from the tray icon to stop MyIDM completely.</small></span></label>
-                <label class="toggle"><input id="set-launch" data-setting="launchAtLogin" type="checkbox" /><span class="toggle-ui"></span><span><b>Start MyIDM with Windows</b><small>Starts quietly in the system tray when you sign in.</small></span></label>
+                <label class="toggle"><input id="set-auto-start" data-setting="autoStart" type="checkbox" /><span class="toggle-ui"></span><span><b data-i18n="settings.toggle.autoStart">Start downloads automatically</b><small data-i18n="settings.toggle.autoStart.hint">When off, new downloads are added as paused.</small></span></label>
+                <label class="toggle"><input id="set-clipboard" data-setting="clipboardWatch" type="checkbox" /><span class="toggle-ui"></span><span><b data-i18n="settings.toggle.clipboard">Monitor clipboard for links</b><small data-i18n="settings.toggle.clipboard.hint">Copy a link and MyIDM offers to download it.</small></span></label>
+                <label class="toggle"><input id="set-notify-start" data-setting="notifyOnStart" type="checkbox" /><span class="toggle-ui"></span><span><b data-i18n="settings.toggle.notifyStart">Notify me when a download starts</b><small data-i18n="settings.toggle.notifyStart.hint">Shows a Windows notification when a download begins.</small></span></label>
+                <label class="toggle"><input id="set-notify" data-setting="notifyOnComplete" type="checkbox" /><span class="toggle-ui"></span><span><b data-i18n="settings.toggle.notifyComplete">Notify me when a download completes</b><small data-i18n="settings.toggle.notifyComplete.hint">Shows a Windows notification.</small></span></label>
+                <label class="toggle"><input id="set-tray" data-setting="minimizeToTray" type="checkbox" /><span class="toggle-ui"></span><span><b data-i18n="settings.toggle.tray">Minimize to system tray on close</b><small data-i18n="settings.toggle.tray.hint">Closing the window keeps downloads running in the tray. Quit from the tray icon to stop MyIDM completely.</small></span></label>
+                <label class="toggle"><input id="set-launch" data-setting="launchAtLogin" type="checkbox" /><span class="toggle-ui"></span><span><b data-i18n="settings.toggle.launch">Start MyIDM with Windows</b><small data-i18n="settings.toggle.launch.hint">Starts quietly in the system tray when you sign in.</small></span></label>
               </div>
             </div>
 
             <div class="card">
-              <h2><svg class="ico"><use href="#i-globe"/></svg> Browser Integration</h2>
+              <h2><svg class="ico"><use href="#i-globe"/></svg> <span data-i18n="settings.integration">Browser Integration</span></h2>
               <div class="status-line">
                 <span class="status-dot" id="int-dot"></span>
-                <span id="int-status">Local API: checking…</span>
+                <span id="int-status" data-i18n="settings.api.checking">Local API: checking…</span>
               </div>
               <div class="field">
-                <label>Extension folder</label>
+                <label data-i18n="settings.extensionFolder">Extension folder</label>
                 <div class="input-row">
                   <input id="int-ext-path" type="text" readonly />
-                  <button class="btn btn-ghost" id="btn-open-ext" type="button">Open folder</button>
-                  <button class="btn btn-ghost" id="btn-copy-ext" type="button">Copy path</button>
+                  <button class="btn btn-ghost" id="btn-open-ext" type="button" data-i18n="settings.openFolder">Open folder</button>
+                  <button class="btn btn-ghost" id="btn-copy-ext" type="button" data-i18n="settings.copyPath">Copy path</button>
                 </div>
               </div>
-              <ol class="steps">
+              <ol class="steps" data-i18n-html="settings.steps.html">
                 <li>Open <code>chrome://extensions</code> in Chrome (or <code>edge://extensions</code> in Edge).</li>
                 <li>Turn on <b>Developer mode</b> (top-right).</li>
                 <li>Click <b>Load unpacked</b> and select the extension folder shown above.</li>
                 <li>Pin <b>MyIDM Integration</b> to the toolbar. Keep MyIDM running in the background.</li>
               </ol>
-              <p class="muted">The extension takes over browser downloads, adds “Download with MyIDM” to the right-click menu, and detects videos on pages (YouTube, Facebook, Instagram, TikTok, X, Vimeo and more).</p>
+              <p class="muted" data-i18n="settings.integration.muted">The extension takes over browser downloads, adds “Download with MyIDM” to the right-click menu, and detects videos on pages (YouTube, Facebook, Instagram, TikTok, X, Vimeo and more).</p>
               <div class="field">
-                <label>Test the connection</label>
+                <label data-i18n="settings.testConnection">Test the connection</label>
                 <div class="input-row">
-                  <button class="btn btn-ghost" id="btn-test-api" type="button">Test connection</button>
+                  <button class="btn btn-ghost" id="btn-test-api" type="button" data-i18n="settings.testConnection.btn">Test connection</button>
                   <span class="muted" id="api-test-result"></span>
                 </div>
               </div>
             </div>
 
             <div class="card">
-              <h2><svg class="ico"><use href="#i-film"/></svg> Media (YouTube, Facebook &amp; more)</h2>
+              <h2><svg class="ico"><use href="#i-film"/></svg> <span data-i18n="settings.media">Media (YouTube, Facebook &amp; more)</span></h2>
               <div class="field">
-                <label for="set-cookies">Use browser cookies for YouTube / Facebook</label>
+                <label for="set-cookies" data-i18n="settings.cookies">Use browser cookies for YouTube / Facebook</label>
                 <select id="set-cookies" data-setting="mediaCookiesBrowser">
-                  <option value="">Off (public videos only)</option>
+                  <option value="" data-i18n="settings.cookies.off">Off (public videos only)</option>
                   <option value="chrome">Chrome</option>
                   <option value="edge">Edge</option>
                   <option value="firefox">Firefox</option>
@@ -222,31 +223,39 @@
                   <option value="opera">Opera</option>
                   <option value="vivaldi">Vivaldi</option>
                 </select>
-                <small>Needed for private / age-restricted / “sign in to confirm you’re not a bot” videos. Close the selected browser completely if cookie reading fails.</small>
+                <small data-i18n="settings.cookies.hint">Needed for private / age-restricted / “sign in to confirm you’re not a bot” videos. Close the selected browser completely if cookie reading fails.</small>
               </div>
               <div class="field">
-                <label for="set-ffmpeg">FFmpeg (for merging video + audio and MP3)</label>
+                <label for="set-ffmpeg" data-i18n="settings.ffmpeg">FFmpeg (for merging video + audio and MP3)</label>
                 <div class="input-row">
-                  <input id="set-ffmpeg" data-setting="ffmpegPath" type="text" placeholder="Auto-detected from PATH" spellcheck="false" />
-                  <button class="btn btn-ghost" id="set-ffmpeg-browse" type="button">Browse…</button>
+                  <input id="set-ffmpeg" data-setting="ffmpegPath" type="text" placeholder="Auto-detected from PATH" data-i18n-placeholder="settings.ffmpeg.placeholder" spellcheck="false" />
+                  <button class="btn btn-ghost" id="set-ffmpeg-browse" type="button" data-i18n="common.browse">Browse…</button>
                 </div>
-                <small>Leave empty to auto-detect. Without FFmpeg, downloads use single-file formats and audio-only keeps the original format.</small>
+                <small data-i18n="settings.ffmpeg.hint">Leave empty to auto-detect. Without FFmpeg, downloads use single-file formats and audio-only keeps the original format.</small>
               </div>
               <div class="tools-box">
                 <div class="tool-line"><span>yt-dlp</span><span id="tool-ytdlp">checking…</span></div>
                 <div class="tool-line"><span>FFmpeg</span><span id="tool-ffmpeg">checking…</span></div>
-                <div class="tool-line"><span>JS runtime (YouTube)</span><span id="tool-runtime">checking…</span></div>
+                <div class="tool-line"><span data-i18n="settings.tool.runtime">JS runtime (YouTube)</span><span id="tool-runtime">checking…</span></div>
               </div>
-              <p class="muted">Tip: YouTube videos often expose a “Sign in to confirm you’re not a bot” check. Enabling browser cookies for the browser where you are signed in to YouTube resolves it.</p>
+              <p class="muted" data-i18n="settings.media.tip">Tip: YouTube videos often expose a “Sign in to confirm you’re not a bot” check. Enabling browser cookies for the browser where you are signed in to YouTube resolves it.</p>
             </div>
 
             <div class="card about-card">
-              <h2><svg class="ico"><use href="#i-layers"/></svg> About MyIDM</h2>
-              <p class="muted">A fast, modern download manager: multi-connection downloads, pause &amp; resume, queueing, speed limit, browser integration and media downloads via yt-dlp.</p>
-              <div class="tool-line"><span>Version</span><span id="about-version">—</span></div>
-              <div class="tool-line"><span>Created by</span><span>Mohamed Abdelaziz</span></div>
-              <div class="tool-line"><span>Data folder</span><span id="about-data">—</span></div>
-              <div class="tool-line"><span>Built-in downloader</span><span>HTTP/HTTPS with Range requests</span></div>
+              <h2><svg class="ico"><use href="#i-layers"/></svg> <span data-i18n="settings.about">About MyIDM</span></h2>
+              <div class="field">
+                <label for="set-language" data-i18n="settings.language">Language</label>
+                <select id="set-language" data-setting="language">
+                  <option value="en">English</option>
+                  <option value="ar">العربية</option>
+                </select>
+                <small data-i18n="settings.language.hint">Changes the app language immediately. Arabic uses a right-to-left layout.</small>
+              </div>
+              <p class="muted" data-i18n="settings.about.desc">A fast, modern download manager: multi-connection downloads, pause &amp; resume, queueing, speed limit, browser integration and media downloads via yt-dlp.</p>
+              <div class="tool-line"><span data-i18n="settings.about.version">Version</span><span id="about-version">—</span></div>
+              <div class="tool-line about-creator"><span data-i18n="settings.about.creator">Created by</span><span><a class="credit-link" href="https://mohamed-eldeeb.web.app" target="_blank" rel="noopener noreferrer">Mohamed Abdelaziz</a></span></div>
+              <div class="tool-line"><span data-i18n="settings.about.dataFolder">Data folder</span><span id="about-data">—</span></div>
+              <div class="tool-line"><span data-i18n="settings.about.downloader">Built-in downloader</span><span data-i18n="settings.about.downloader.value">HTTP/HTTPS with Range requests</span></div>
             </div>
           </div>
         </section>
@@ -257,49 +266,49 @@
     <div class="modal-backdrop hidden" id="modal-add">
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="add-title">
         <div class="modal-head">
-          <h3 id="add-title">New Download</h3>
-          <button class="icon-btn" id="add-close" type="button" title="Close"><svg class="ico"><use href="#i-x"/></svg></button>
+          <h3 id="add-title" data-i18n="add.title">New Download</h3>
+          <button class="icon-btn" id="add-close" type="button" title="Close" data-i18n-title="common.close"><svg class="ico"><use href="#i-x"/></svg></button>
         </div>
         <form id="add-form" autocomplete="off">
           <div class="modal-body">
             <div class="field">
-              <label for="add-url">Link</label>
-              <input id="add-url" type="text" placeholder="https://example.com/file.zip  or  https://www.youtube.com/watch?v=…" spellcheck="false" />
-              <small>Direct file links download with multiple connections. YouTube, Facebook, Instagram, TikTok, X and similar pages open a quality picker.</small>
+              <label for="add-url" data-i18n="add.link">Link</label>
+              <input id="add-url" type="text" placeholder="https://example.com/file.zip  or  https://www.youtube.com/watch?v=…" data-i18n-placeholder="add.link.placeholder" spellcheck="false" />
+              <small data-i18n="add.link.hint">Direct file links download with multiple connections. YouTube, Facebook, Instagram, TikTok, X and similar pages open a quality picker.</small>
             </div>
             <div class="field">
-              <label for="add-dir">Save to</label>
+              <label for="add-dir" data-i18n="add.saveTo">Save to</label>
               <div class="input-row">
                 <input id="add-dir" type="text" spellcheck="false" />
-                <button class="btn btn-ghost" id="add-dir-browse" type="button">Browse…</button>
+                <button class="btn btn-ghost" id="add-dir-browse" type="button" data-i18n="common.browse">Browse…</button>
               </div>
             </div>
             <details class="advanced">
-              <summary>Advanced options</summary>
+              <summary data-i18n="add.advanced">Advanced options</summary>
               <div class="field-row">
                 <div class="field">
-                  <label for="add-filename">Save as (optional)</label>
-                  <input id="add-filename" type="text" placeholder="file name" spellcheck="false" />
+                  <label for="add-filename" data-i18n="add.saveAs">Save as (optional)</label>
+                  <input id="add-filename" type="text" placeholder="file name" data-i18n-placeholder="add.saveAs.placeholder" spellcheck="false" />
                 </div>
                 <div class="field">
-                  <label for="add-connections">Connections</label>
+                  <label for="add-connections" data-i18n="add.connections">Connections</label>
                   <input id="add-connections" type="number" min="1" max="16" step="1" />
                 </div>
               </div>
               <div class="field">
-                <label for="add-referer">Referer (optional)</label>
+                <label for="add-referer" data-i18n="add.referer">Referer (optional)</label>
                 <input id="add-referer" type="text" placeholder="https://site.com/page" spellcheck="false" />
               </div>
               <div class="field">
-                <label for="add-cookie">Cookie header (optional)</label>
-                <input id="add-cookie" type="text" placeholder="name=value; other=value" spellcheck="false" />
+                <label for="add-cookie" data-i18n="add.cookie">Cookie header (optional)</label>
+                <input id="add-cookie" type="text" placeholder="name=value; other=value" data-i18n-placeholder="add.cookie.placeholder" spellcheck="false" />
               </div>
             </details>
             <div class="form-error hidden" id="add-error"></div>
           </div>
           <div class="modal-foot">
-            <button class="btn btn-ghost" id="add-cancel" type="button">Cancel</button>
-            <button class="btn btn-primary" id="add-submit" type="submit"><svg class="ico"><use href="#i-download"/></svg><span>Download</span></button>
+            <button class="btn btn-ghost" id="add-cancel" type="button" data-i18n="common.cancel">Cancel</button>
+            <button class="btn btn-primary" id="add-submit" type="submit"><svg class="ico"><use href="#i-download"/></svg><span data-i18n="common.download">Download</span></button>
           </div>
         </form>
       </div>
@@ -309,15 +318,15 @@
     <div class="modal-backdrop hidden" id="modal-media">
       <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="media-modal-title">
         <div class="modal-head">
-          <h3 id="media-modal-title">Download Media</h3>
-          <button class="icon-btn" id="media-close" type="button" title="Close"><svg class="ico"><use href="#i-x"/></svg></button>
+          <h3 id="media-modal-title" data-i18n="media.title">Download Media</h3>
+          <button class="icon-btn" id="media-close" type="button" title="Close" data-i18n-title="common.close"><svg class="ico"><use href="#i-x"/></svg></button>
         </div>
         <div class="modal-body">
           <div id="media-loading" class="media-loading">
             <div class="spinner"></div>
             <div>
-              <div class="media-loading-title">Fetching media information…</div>
-              <div class="muted" id="media-loading-sub">Asking yt-dlp for the available qualities. This can take a few seconds.</div>
+              <div class="media-loading-title" data-i18n="media.loading.title">Fetching media information…</div>
+              <div class="muted" id="media-loading-sub" data-i18n="media.loading.sub">Asking yt-dlp for the available qualities. This can take a few seconds.</div>
             </div>
           </div>
           <div id="media-error" class="media-error hidden"></div>
@@ -330,25 +339,26 @@
                 <div class="media-url" id="media-url"></div>
               </div>
             </div>
+            <div class="media-playlist hidden" id="media-playlist"></div>
             <div class="field-row">
               <div class="field">
-                <label for="media-quality">Quality</label>
+                <label for="media-quality" data-i18n="media.quality">Quality</label>
                 <select id="media-quality"></select>
               </div>
               <div class="field">
-                <label for="media-dir">Save to</label>
+                <label for="media-dir" data-i18n="add.saveTo">Save to</label>
                 <div class="input-row">
                   <input id="media-dir" type="text" spellcheck="false" />
-                  <button class="btn btn-ghost" id="media-dir-browse" type="button">Browse…</button>
+                  <button class="btn btn-ghost" id="media-dir-browse" type="button" data-i18n="common.browse">Browse…</button>
                 </div>
               </div>
             </div>
-            <p class="muted" id="media-note">Video and audio are merged automatically with FFmpeg when available.</p>
+            <p class="muted" id="media-note" data-i18n="media.note">Video and audio are merged automatically with FFmpeg when available.</p>
           </div>
         </div>
         <div class="modal-foot">
-          <button class="btn btn-ghost" id="media-cancel" type="button">Cancel</button>
-          <button class="btn btn-primary" id="media-submit" type="button" disabled><svg class="ico"><use href="#i-download"/></svg><span>Download</span></button>
+          <button class="btn btn-ghost" id="media-cancel" type="button" data-i18n="common.cancel">Cancel</button>
+          <button class="btn btn-primary" id="media-submit" type="button" disabled><svg class="ico"><use href="#i-download"/></svg><span data-i18n="common.download">Download</span></button>
         </div>
       </div>
     </div>
@@ -357,8 +367,8 @@
     <div class="modal-backdrop hidden" id="modal-confirm">
       <div class="modal modal-small" role="alertdialog" aria-modal="true">
         <div class="modal-head">
-          <h3 id="confirm-title">Remove download?</h3>
-          <button class="icon-btn" id="confirm-x" type="button" title="Close"><svg class="ico"><use href="#i-x"/></svg></button>
+          <h3 id="confirm-title" data-i18n="confirm.removeTitle">Remove download?</h3>
+          <button class="icon-btn" id="confirm-x" type="button" title="Close" data-i18n-title="common.close"><svg class="ico"><use href="#i-x"/></svg></button>
         </div>
         <div class="modal-body">
           <p class="confirm-message" id="confirm-message"></p>
@@ -370,6 +380,7 @@
     <div id="toasts" class="toasts"></div>
   </div>
 
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
