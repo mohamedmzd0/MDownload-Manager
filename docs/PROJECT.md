@@ -270,7 +270,7 @@ If the URL came from the extension's popup / `/download` with `forceMedia`, the 
 
 `package.json` → `build`:
 - `appId com.myidm.app`, product name `MyIDM`, output `dist/`, build resources `assets/`.
-- `files`: `main.js`, `preload.js`, `src/**/*`, `renderer/**/*`, `assets/**/*`, `package.json` (packed into `app.asar`, 633,312 bytes / 0.60 MB — includes `renderer/i18n.js`, the 512×512 `assets/icon.png` and multi-size `assets/icon.ico` generated from the new logo). The extension is **not** in `app.asar` — it ships once via `extraResources`.
+- `files`: `main.js`, `preload.js`, `src/**/*`, `renderer/**/*`, `assets/**/*`, `package.json` (packed into `app.asar`, 634,338 bytes / 0.60 MB — includes `renderer/i18n.js`, the 512×512 `assets/icon.png` and multi-size `assets/icon.ico` generated from the new logo). The extension is **not** in `app.asar` — it ships once via `extraResources`.
 - `extraResources`: `bin/**/*` → `resources/bin` (so packaged `main.js` finds `process.resourcesPath/bin/yt-dlp.exe`) and `extension/**/*` → `resources/extension` (copied by the app into `<userData>\extension` at startup, see §4.1).
 - **Size options:** `compression: "maximum"`; `electronLanguages: ["en-US"]` (only `locales/en-US.pak` ships instead of 55 locale files, 48.8 MB unpacked); `afterPack: "scripts/after-pack.js"` removes `dxcompiler.dll` (24.6 MB), `vk_swiftshader.dll` (5.2 MB), `vulkan-1.dll` (0.9 MB) and `vk_swiftshader_icd.json` from the unpacked app folder. `LICENSES.chromium.html`, `d3dcompiler_47.dll`, `libEGL.dll`, `libGLESv2.dll` and all core Electron files are kept.
 - Targets (x64): `portable` → `dist/MyIDM-1.0.0-portable.exe`; `nsis` (non-one-click, choosable dir, desktop + start-menu shortcuts, artifact `MyIDM-Setup-1.0.0.exe`).
@@ -279,16 +279,17 @@ Build results (electron-builder 26.18.0, Electron 45.8.2):
 
 | Artifact | Before size opts | Final size (current build) | SHA-256 |
 |---|---|---|---|
-| `dist/MyIDM-1.0.0-portable.exe` | 127.7 MB | **113.33 MB** (118,830,006 bytes) | `1B37383C660046B136FBBD467AD7D7FB289A958CBBEE90527549D53114A73D9A` |
-| `dist/MyIDM-Setup-1.0.0.exe` | 138.4 MB | **122.57 MB** (128,521,695 bytes) | `5A19604092D2BBDD3F6CA4466C9EDAAB4F916EC4CE061E616E854CDC4E563E65` |
+| `dist/MyIDM-1.0.0-portable.exe` | 127.7 MB | **113.33 MB** (118,829,958 bytes) | `F23C00EA2636AD18A5CE5281A08AEA2B92918DBFBE6A6CB3129F5CA3E814089A` |
+| `dist/MyIDM-Setup-1.0.0.exe` | 138.4 MB | **122.57 MB** (128,521,860 bytes) | `2574D8CC24BA60AF2C64DDD74837DE01E74C82CC125107108F5C4BFBFDCBFF95` |
 | `dist/win-unpacked/` | ~380 MB | **302.10 MB** | — |
 
-- **Portable exe** smoke-tested twice in real portable mode (no `MYIDM_STATE_DIR`):
+- **Portable exe** smoke-tested three times in real portable mode (no `MYIDM_STATE_DIR`):
   - Default English (`empty-state.js`): exit 0, `dist\MyIDM-Data` created with `state.json` version 2 — `language: "en"` (default), `notifyOnStart: true`, `notifyOnComplete: true`, `minimizeToTray: true`, `launchAtLogin: false`, default `Downloads\MyIDM`, `tasks: []` — and `extension\` synced with 10 files whose icons match the build (`icon16` `968DF9D07FCE`, `icon32` `50F33ECBF0BA`, `icon48` `1399D0947C5F`, `icon128` `55892FEC83F8`); screenshot written.
   - Arabic (`language-ar.js`): exit 0, saved `language: "ar"`, screenshot confirms the packaged app renders the Arabic RTL Settings page (sidebar on the right, translated labels, 1008×656 window at display scaling).
+  - Creator link (`credit.js`, latest rebuild): exit 0, state `language: "en"`, `notifyOnStart: true`, packaged screenshot confirms the larger blue linked credit in Settings → About ("Created by Mohamed Abdelaziz") and the sidebar; `app.asar` verified to contain the `https://mohamed-eldeeb.web.app` links (4 in `renderer/i18n.js`, 3 in `renderer/index.html`) and the `.credit-link` CSS rules.
   - `MyIDM-Data` was deleted after each run. Earlier round verified: UI renders without the removed GPU DLLs, Settings shows yt-dlp bundled 2026.12.12, FFmpeg found, Node.js runtime; Start-with-Windows toggle (HKCU Run entry `com.myidm.app = "<exe>" --hidden`) added when ON and removed when OFF.
 - **`MyIDM-Setup-1.0.0.exe`** (+ `.blockmap` 0.13 MB): built; installer not executed in automated tests.
-- **`dist/win-unpacked/`**: `locales/` has only `en-US.pak`; DLLs = `d3dcompiler_47.dll`, `electron_wer.dll`, `ffmpeg.dll`; `resources/` = `app.asar` (633,312 bytes / 0.60 MB, includes `renderer/i18n.js` and the updated `main.js`), `bin/yt-dlp.exe`, `extension/` (10 files), `app-update.yml`, `elevate.exe`.
+- **`dist/win-unpacked/`**: `locales/` has only `en-US.pak`; DLLs = `d3dcompiler_47.dll`, `electron_wer.dll`, `ffmpeg.dll`; `resources/` = `app.asar` (634,338 bytes / 0.60 MB, includes `renderer/i18n.js` and the updated `main.js`), `bin/yt-dlp.exe`, `extension/` (10 files), `app-update.yml`, `elevate.exe`.
 
 No code-signing certificate is configured; electron-builder skips signing.
 
